@@ -254,3 +254,9 @@ h1 .en { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4p
 .select-bar p { margin: 0 0 8px; word-break: keep-all; overflow-wrap: anywhere; }
 .select-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .btn:disabled { opacity: .4; cursor: default; }
+
+/* 링크로 만든 버튼(문서 열기·드라이브에서 보기·클래스룸에 공유)도 일반 버튼과 같은 글자색 — 다크 모드에서 파란 링크색이 안 보이던 문제 */
+a.btn, a.btn:visited { color: var(--text); }
+a.btn.primary, a.btn.primary:visited { color: #fff; }
+/* 결과 상자 안 버튼: 상자와 배경색이 같아 글자처럼 보이지 않도록 버튼 모양을 분명히 */
+.out-file .btn.ghost { background: var(--card); border: 1px solid var(--line); }
