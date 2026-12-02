@@ -747,11 +747,13 @@ $$('.exp').forEach((b) => b.addEventListener('click', async () => {
   const segs = (cur.segments || []).filter((s) => !s.muted && s.text.trim());
   if (kind === 'gdoc') {
     if (!Drive.ready()) { openDriveSettings('먼저 구글 드라이브를 연결해 주세요'); return; }
+    const prep = Drive.prepare();                    // 로그인 창은 클릭 직후에 열어야 함
     const text = segs.map((s) => s.text.trim()).join('\n');
     out.innerHTML = '<div class="out-file"><div class="status">구글 문서를 만드는 중…</div><div class="acts"></div></div>';
     b.disabled = true;
     try {
-      const r = await Drive.call({ action: 'doc', name: cur.name, text });
+      await prep;
+      const r = await Drive.doc(cur.name, text);
       driveDone(out, r, '구글 문서');
     } catch (e) { driveFail(out, e); }
     b.disabled = false;
@@ -810,20 +812,21 @@ function showOutput(blob, name, isAudio) {
   const up = document.createElement('button'); up.className = 'btn ghost'; up.textContent = '☁ 드라이브';
   up.addEventListener('click', async () => {
     if (!Drive.ready()) { openDriveSettings('먼저 구글 드라이브를 연결해 주세요'); return; }
-    if (blob.size > 36 * 1048576) { toast('36MB가 넘는 파일은 드라이브로 바로 올릴 수 없어요. 음성용 MP3로 저장해 보세요.'); return; }
+    if (Drive.mode() === 'script' && blob.size > 36 * 1048576) { toast('Apps Script 연결은 36MB까지 올릴 수 있어요. 음성용 MP3로 저장하거나 구글 로그인으로 연결해 보세요.'); return; }
+    const prep = Drive.prepare();
     up.disabled = true; up.textContent = '올리는 중…';
     const st = $('.status', out); st.className = 'status'; st.textContent = `드라이브에 올리는 중… (${fmtSize(blob.size)})`;
     try {
-      const data = await blobToBase64(blob);
-      const r = await Drive.call({ action: 'upload', name, mimeType: (blob.type || 'application/octet-stream').split(';')[0], data });
+      await prep;
+      const r = await Drive.upload(blob, name);
       up.remove(); driveDone(out, r, name);
     } catch (e) { up.disabled = false; up.textContent = '☁ 다시 올리기'; driveFail(out, e); }
   });
   $('.acts', out).append(up);
 }
 
-/* ============================== 구글 드라이브 (Apps Script 웹 앱) ============================== */
-const Drive = {
+/* ============================== 구글 드라이브 ① Apps Script 웹 앱 ============================== */
+const ScriptDrive = {
   get url() { return (pref('driveUrl') || '').trim(); },
   get folder() { return (pref('driveFolder') || '').trim(); },
   ready() { return /^https:\/\/script\.google\.com\/.+\/exec$/.test(this.url); },
@@ -838,6 +841,141 @@ const Drive = {
     return j;
   },
 };
+/* ============================== 구글 드라이브 ② 구글 로그인 (OAuth · drive.file) ============================== */
+const CFG = window.AE_CONFIG || {};
+const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const G_FOLDER = '음성 추출기';
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if ($(`script[src="${src}"]`)) { const t = setInterval(() => { if (window.google?.accounts || window.gapi) { clearInterval(t); res(); } }, 50); setTimeout(() => { clearInterval(t); res(); }, 8000); return; }
+    const el = document.createElement('script'); el.src = src; el.async = true; el.onload = () => res(); el.onerror = () => rej(new Error('GIS_LOAD')); document.head.append(el);
+  });
+}
+const GDrive = {
+  enabled: !!CFG.googleClientId,
+  canPick: !!(CFG.googleClientId && CFG.googleApiKey && CFG.googleAppId),
+  client: null, token: null, exp: 0, pending: null,
+  get email() { return pref('gEmail') || ''; },
+  init() {
+    if (!this.enabled) return;
+    loadScript('https://accounts.google.com/gsi/client').then(() => {
+      this.client = google.accounts.oauth2.initTokenClient({
+        client_id: CFG.googleClientId, scope: G_SCOPE,
+        callback: (r) => this._done(r),
+        error_callback: (e) => this._fail(e && e.type === 'popup_closed' ? 'POPUP_CLOSED' : e && e.type === 'popup_failed_to_open' ? 'POPUP_BLOCKED' : (e && (e.message || e.type)) || 'AUTH'),
+      });
+    }).catch(() => {});
+  },
+  // 반드시 클릭 직후(await 전에) 호출해야 팝업이 막히지 않음
+  getToken(selectAccount) {
+    if (!selectAccount && this.token && Date.now() < this.exp - 60000) return Promise.resolve(this.token);
+    if (!this.client) return Promise.reject(new Error(navigator.onLine === false ? 'OFFLINE' : 'GIS_NOT_READY'));
+    if (this.pending) this.pending.rej(new Error('POPUP_CLOSED'));
+    return new Promise((res, rej) => {
+      this.pending = { res, rej };
+      const opt = { prompt: selectAccount ? 'select_account' : '' };
+      if (!selectAccount && this.email) opt.login_hint = this.email;
+      this.client.requestAccessToken(opt);
+    });
+  },
+  _done(r) {
+    const p = this.pending; this.pending = null;
+    if (r.error) { p && p.rej(new Error(r.error)); return; }
+    if (google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(r, G_SCOPE)) { p && p.rej(new Error('access_denied')); return; }
+    this.token = r.access_token; this.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+    p && p.res(this.token);
+  },
+  _fail(code) { const p = this.pending; this.pending = null; p && p.rej(new Error(code)); },
+  async api(path, opts = {}) {
+    const t = await this.getToken();
+    const res = await fetch('https://www.googleapis.com/' + path, { ...opts, headers: { Authorization: 'Bearer ' + t, ...(opts.headers || {}) } });
+    if (res.status === 401) { this.token = null; throw new Error('AUTH_EXPIRED'); }
+    if (!res.ok) { let m = 'HTTP ' + res.status; try { m = (await res.json()).error.message || m; } catch (_) {} throw new Error(m); }
+    return res;
+  },
+  async signIn() {
+    await this.getToken(true);
+    const u = (await (await this.api('drive/v3/about?fields=user(displayName,emailAddress,photoLink)')).json()).user;
+    if (u.emailAddress !== this.email) { pref('gFolderId', ''); pref('gFolderName', ''); }
+    pref('gEmail', u.emailAddress); pref('gName', u.displayName || ''); pref('gPhoto', u.photoLink || '');
+    return u;
+  },
+  signOut() {
+    try { if (this.token && window.google?.accounts) google.accounts.oauth2.revoke(this.token, () => {}); } catch (_) {}
+    this.token = null; ['gEmail', 'gName', 'gPhoto', 'gFolderId', 'gFolderName'].forEach((k) => pref(k, ''));
+  },
+  async folder() {
+    const id = pref('gFolderId');
+    if (id) {
+      try {
+        const f = await (await this.api(`drive/v3/files/${id}?fields=id,name,trashed,webViewLink&supportsAllDrives=true`)).json();
+        if (!f.trashed) { pref('gFolderName', f.name); return { id: f.id, name: f.name, url: f.webViewLink }; }
+      } catch (e) { if (!/not ?found/i.test(e.message)) throw e; }
+    }
+    const q = encodeURIComponent(`name='${G_FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    const list = await (await this.api(`drive/v3/files?q=${q}&spaces=drive&fields=files(id,name,webViewLink)`)).json();
+    let f = list.files && list.files[0];
+    if (!f) f = await (await this.api('drive/v3/files?fields=id,name,webViewLink', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: G_FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).json();
+    pref('gFolderId', f.id); pref('gFolderName', f.name);
+    return { id: f.id, name: f.name, url: f.webViewLink };
+  },
+  async upload(blob, name, asDoc) {
+    const fo = await this.folder();
+    const type = (blob.type || 'application/octet-stream').split(';')[0];
+    const meta = { name: asDoc ? name : name, parents: [fo.id] };
+    if (asDoc) meta.mimeType = 'application/vnd.google-apps.document';
+    const q = 'fields=id,name,webViewLink&supportsAllDrives=true';
+    let file;
+    const init = await this.api(`upload/drive/v3/files?uploadType=resumable&${q}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type }, body: JSON.stringify(meta),
+    });
+    const loc = init.headers.get('Location');
+    if (loc) {
+      const res = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': type }, body: blob });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      file = await res.json();
+    } else {                                          // Location을 못 읽으면 한 번에 올리기
+      const bd = 'aeb' + Math.random().toString(36).slice(2);
+      const body = new Blob([`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: ${type}\r\n\r\n`, blob, `\r\n--${bd}--`]);
+      file = await (await this.api(`upload/drive/v3/files?uploadType=multipart&${q}`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${bd}` }, body })).json();
+    }
+    return { url: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`, folder: fo.name, folderUrl: fo.url };
+  },
+  async pickFolder() {
+    const t = await this.getToken();
+    await loadScript('https://apis.google.com/js/api.js');
+    await new Promise((r) => gapi.load('picker', r));
+    return new Promise((res) => {
+      const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+        .setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
+      new google.picker.PickerBuilder()
+        .addView(view).setOAuthToken(t).setDeveloperKey(CFG.googleApiKey).setAppId(CFG.googleAppId)
+        .setLocale('ko').setTitle('저장할 폴더를 고르세요')
+        .setCallback((d) => {
+          if (d.action === google.picker.Action.PICKED) { const f = d.docs[0]; pref('gFolderId', f.id); pref('gFolderName', f.name); res(f); }
+          else if (d.action === google.picker.Action.CANCEL) res(null);
+        }).build().setVisible(true);
+    });
+  },
+};
+
+/* 두 방식을 하나로: 구글 로그인이 되어 있으면 우선 사용 */
+const Drive = {
+  mode() { return GDrive.enabled && GDrive.email ? 'google' : (ScriptDrive.ready() ? 'script' : null); },
+  ready() { return !!this.mode(); },
+  prepare() { return this.mode() === 'google' ? GDrive.getToken() : Promise.resolve(); },
+  async upload(blob, name) {
+    if (this.mode() === 'google') return GDrive.upload(blob, name);
+    const data = await blobToBase64(blob);
+    return ScriptDrive.call({ action: 'upload', name, mimeType: (blob.type || 'application/octet-stream').split(';')[0], data });
+  },
+  async doc(name, text) {
+    if (this.mode() === 'google') return GDrive.upload(new Blob([text], { type: 'text/plain' }), name, true);
+    return ScriptDrive.call({ action: 'doc', name, text });
+  },
+  folderName() { return this.mode() === 'google' ? (pref('gFolderName') || G_FOLDER) : (pref('driveFolderName') || ''); },
+};
+
 function folderIdFrom(s) {
   s = (s || '').trim(); if (!s) return '';
   const m = s.match(/\/folders\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/);
@@ -848,6 +986,12 @@ function blobToBase64(blob) {
 }
 function driveError(e) {
   const m = String(e && e.message || e);
+  if (m === 'POPUP_CLOSED') return '로그인 창이 닫혔어요. 다시 눌러 주세요.';
+  if (m === 'POPUP_BLOCKED') return '로그인 팝업이 차단됐어요. 브라우저에서 이 사이트의 팝업을 허용해 주세요.';
+  if (m === 'AUTH_EXPIRED') return '로그인이 만료됐어요. 한 번 더 눌러 주세요.';
+  if (m === 'access_denied') return '드라이브 권한을 허용해야 올릴 수 있어요. 다시 로그인할 때 체크 표시를 켜 주세요.';
+  if (m === 'GIS_NOT_READY' || m === 'GIS_LOAD') return '구글 로그인을 불러오는 중이에요. 인터넷 연결을 확인하고 잠시 후 다시 눌러 주세요.';
+  if (m === 'OFFLINE') return '인터넷에 연결되어 있지 않아요.';
   if (m === 'CONNECT') return navigator.onLine === false ? '인터넷에 연결되어 있지 않아요.' : '연결하지 못했어요. 웹 앱 주소와 배포 설정(실행 계정: 나 · 액세스: 모든 사용자)을 확인해 주세요.';
   if (/not found|찾을 수 없|No item with the given ID/i.test(m)) return '폴더를 찾을 수 없어요. 폴더 링크를 확인해 주세요.';
   return m;
@@ -864,18 +1008,64 @@ function driveFail(out, e) {
   const st = $('.status', out); st.className = 'status err'; st.textContent = '드라이브 저장 실패: ' + driveError(e);
 }
 function updateDriveCard() {
-  $('#driveCardStatus').textContent = Drive.ready()
-    ? '연결됨 · ' + (pref('driveFolderName') ? `“${pref('driveFolderName')}” 폴더` : '설정 완료')
-    : '연결하면 저장 창에서 바로 드라이브에 올려요';
-  $('#driveCard').classList.toggle('on', Drive.ready());
+  const m = Drive.mode();
+  $('#driveCardStatus').textContent = m === 'google' ? `연결됨 · ${GDrive.email} · “${Drive.folderName()}” 폴더`
+    : m === 'script' ? '연결됨 · ' + (pref('driveFolderName') ? `“${pref('driveFolderName')}” 폴더` : '설정 완료')
+    : (GDrive.enabled ? '구글 계정으로 로그인하면 바로 드라이브에 올려요' : '연결하면 저장 창에서 바로 드라이브에 올려요');
+  $('#driveCard').classList.toggle('on', !!m);
+  renderGoogle();
+}
+function renderGoogle() {
+  $('#gSection').hidden = !GDrive.enabled;
+  const inn = GDrive.enabled && !!GDrive.email;
+  $('#gOut').hidden = inn; $('#gIn').hidden = !inn;
+  if (inn) {
+    $('#gName').textContent = pref('gName') || GDrive.email; $('#gEmail').textContent = GDrive.email;
+    $('#gFolder').textContent = `“${Drive.folderName()}”`;
+    $('#gPick').hidden = !GDrive.canPick;
+    const ph = pref('gPhoto'), av = $('#gAvatar');
+    av.textContent = ph ? '' : (pref('gName') || GDrive.email).slice(0, 1).toUpperCase();
+    av.style.backgroundImage = ph ? `url("${ph}")` : '';
+  }
+  $('#scriptSummary').textContent = GDrive.enabled ? '다른 방법: Apps Script로 연결 (고급)' : 'Apps Script로 연결';
 }
 function openDriveSettings(msg) {
-  $('#driveUrl').value = Drive.url; $('#driveFolder').value = Drive.folder;
-  const st = $('#driveStatus'); st.className = 'status' + (msg ? ' err' : ''); st.textContent = msg || (Drive.ready() ? '연결되어 있어요.' : '');
-  $('#driveGuide').open = !Drive.ready();
+  $('#driveUrl').value = ScriptDrive.url; $('#driveFolder').value = ScriptDrive.folder;
+  const target = GDrive.enabled ? $('#gStatus') : $('#driveStatus');
+  $('#gStatus').textContent = ''; $('#driveStatus').textContent = '';
+  target.className = 'status' + (msg ? ' err' : ''); target.textContent = msg || (Drive.ready() ? '연결되어 있어요.' : '');
+  $('#scriptBox').open = !GDrive.enabled || Drive.mode() === 'script';
+  $('#driveGuide').open = !ScriptDrive.ready();
+  renderGoogle();
   $('#driveSheet').hidden = false;
   history.pushState({ drive: true }, '');
 }
+$('#gSignIn').addEventListener('click', async () => {
+  const st = $('#gStatus');
+  const pr = GDrive.signIn();                         // 클릭 직후 로그인 창
+  st.className = 'status'; st.textContent = '구글 로그인 창에서 계정을 고르고 권한을 허용해 주세요…';
+  try {
+    const u = await pr;
+    st.textContent = '드라이브 폴더 확인 중…';
+    const fo = await GDrive.folder();
+    st.className = 'status ok'; st.textContent = `연결됐어요! ${u.emailAddress} 드라이브의 “${fo.name}” 폴더에 저장돼요.`;
+  } catch (e) { st.className = 'status err'; st.textContent = driveError(e); }
+  updateDriveCard();
+});
+$('#gSignOut').addEventListener('click', () => {
+  GDrive.signOut(); updateDriveCard();
+  $('#gStatus').className = 'status'; $('#gStatus').textContent = '로그아웃했어요. (드라이브에 올린 파일은 그대로예요)';
+});
+$('#gPick').addEventListener('click', async () => {
+  const st = $('#gStatus');
+  const pr = GDrive.pickFolder();
+  try {
+    const f = await pr;
+    if (f) { st.className = 'status ok'; st.textContent = `이제 “${f.name}” 폴더에 저장돼요.`; }
+  } catch (e) { st.className = 'status err'; st.textContent = driveError(e); }
+  updateDriveCard();
+});
+GDrive.init();
 $('#driveCard').addEventListener('click', () => openDriveSettings());
 $('#sheetDrive').addEventListener('click', () => openDriveSettings());
 $('#driveClose').addEventListener('click', () => history.back());
@@ -887,7 +1077,7 @@ $('#driveSave').addEventListener('click', async () => {
   st.className = 'status'; st.textContent = '연결 확인 중…';
   $('#driveSave').disabled = true;
   try {
-    const r = await Drive.call({ action: 'ping' }, url, folder);
+    const r = await ScriptDrive.call({ action: 'ping' }, url, folder);
     pref('driveUrl', url); pref('driveFolder', folder); pref('driveFolderName', r.folder);
     st.className = 'status ok'; st.textContent = `연결됐어요! 파일은 드라이브의 “${r.folder}” 폴더에 저장돼요.`;
     updateDriveCard();

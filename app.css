@@ -207,3 +207,21 @@ kbd { display: inline-block; font: 600 11.5px ui-monospace, Menlo, Consolas, mon
 #driveCodeBox { width: 100%; height: 160px; margin-top: 10px; font: 12px ui-monospace, Menlo, Consolas, monospace; }
 .out-file .acts { flex-wrap: wrap; }
 .out-file .acts > * { flex: 1 1 30%; }
+
+/* ---------- 구글 로그인 ---------- */
+.btn.google { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
+.btn.google svg { width: 20px; height: 20px; }
+@media (prefers-color-scheme: dark) { .btn.google { background: #131314; color: #e3e3e3; border-color: #8e918f; } }
+#gSection { margin-bottom: 14px; }
+#gIn { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 10px; }
+.g-user { display: flex; align-items: center; gap: 10px; }
+.g-user b { display: block; font-size: 15px; }
+.g-user small { color: var(--muted); font-size: 12.5px; }
+.g-avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--accent) center/cover no-repeat; color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; }
+.g-folder { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.g-folder span { color: var(--muted); font-size: 12.5px; }
+.g-folder .btn { margin-left: auto; }
+#gIn > .btn { justify-self: start; }
+.drive-alt { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+.drive-alt > summary { font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 12px; color: var(--muted); }
+.drive-alt[open] > summary { color: var(--text); }

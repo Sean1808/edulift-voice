@@ -1,6 +1,6 @@
-const VERSION = 'edulift-voice-v1';
+const VERSION = 'edulift-voice-v2';
 const ASSETS = [
-  './', './index.html', './app.css', './app.js', './manifest.webmanifest', './encoder.js', './lame.min.js', './asr-worker.js', './drive-uploader.gs',
+  './', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest', './encoder.js', './lame.min.js', './asr-worker.js', './drive-uploader.gs',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'
 ];
 const SHARE_CACHE = 'shared-files';

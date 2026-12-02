@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보처리방침 · 음성 추출기</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg: #f5f6fb; --card: #fff; --text: #1d1f2c; --muted: #6b6f85; --line: #e4e6f0; --accent: #4f46e5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #11131b; --card: #1b1e2a; --text: #eceef7; --muted: #9a9fb8; --line: #2b2f40; --accent: #818cf8; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; line-height: 1.75; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 24px 0 6px; }
+  p, li { font-size: 15px; } .muted { color: var(--muted); font-size: 13.5px; } a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main><div class="card">
+  <h1>개인정보처리방침</h1>
+  <p class="muted">음성 추출기 (https://sean1808.github.io/edulift-voice/) · 시행일 2026년 12월 2일</p>
+
+  <h2>1. 처리하는 정보</h2>
+  <p>음성 추출기는 서버가 없는 웹앱입니다. 사용자가 고른 동영상·음성, 받아 적은 텍스트, 편집 내용은 <b>사용자의 기기(브라우저 저장공간) 안에서만</b> 처리·보관되며, 운영자나 제3자에게 전송되지 않습니다.</p>
+
+  <h2>2. 구글 계정 연결(선택)</h2>
+  <ul>
+    <li>사용자가 “Google 계정으로 로그인”을 누른 경우에만 구글 드라이브에 연결합니다.</li>
+    <li>요청 권한은 <b>drive.file</b> 하나로, 이 앱이 만들거나 사용자가 직접 고른 파일·폴더에만 접근할 수 있습니다. 드라이브의 다른 파일은 읽을 수 없습니다.</li>
+    <li>저장 버튼을 누른 파일만 사용자 본인의 드라이브로 직접 올라가며, 운영자 서버를 거치지 않습니다.</li>
+    <li>로그인한 계정의 이름·이메일은 화면 표시용으로 사용자의 기기에만 저장됩니다.</li>
+    <li>“로그아웃”을 누르면 기기에서 연결 정보를 지우고 권한 토큰을 해제합니다. 구글 계정 설정(<a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>)에서도 언제든 접근 권한을 철회할 수 있습니다.</li>
+  </ul>
+
+  <h2>3. 외부에서 내려받는 것</h2>
+  <p>받아쓰기 기능을 처음 쓸 때 음성 인식 모델(Whisper)을 Hugging Face에서 내려받습니다. 이때 사용자의 음성·텍스트는 전송되지 않습니다.</p>
+
+  <h2>4. 보관과 삭제</h2>
+  <p>앱 안의 파일 목록은 앱의 “삭제” 버튼, 또는 브라우저의 사이트 데이터 삭제로 지울 수 있습니다. 드라이브에 올린 파일은 사용자의 드라이브에서 직접 관리합니다.</p>
+
+  <h2>5. 문의</h2>
+  <p>에듀리프트(EduLift) · 저장소: <a href="https://github.com/sean1808/edulift-voice">github.com/sean1808/edulift-voice</a></p>
+</div></main>
+</body>
+</html>
