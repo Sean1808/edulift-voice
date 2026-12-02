@@ -1,7 +1,7 @@
 {
-  "name": "음성 추출기 - 동영상에서 소리만",
-  "short_name": "음성추출",
-  "description": "갤러리 동영상에서 음성을 뽑아 MP3/WAV 파일로 저장합니다. 모든 처리는 휴대폰 안에서만 이뤄집니다.",
+  "name": "리프트 보이스 (Lift Voice)",
+  "short_name": "리프트보이스",
+  "description": "영상에서 음성·텍스트 추출, 편집, 자막 만들기까지 한 번에. 모든 처리는 내 기기 안에서. made by EDULIFT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,26 +10,65 @@
   "theme_color": "#4f46e5",
   "lang": "ko",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "file_handlers": [
     {
       "action": "./",
       "accept": {
-        "video/*": [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".3gp"],
-        "audio/*": [".mp3", ".m4a", ".wav", ".aac", ".ogg", ".flac"]
+        "video/*": [
+          ".mp4",
+          ".mov",
+          ".m4v",
+          ".webm",
+          ".mkv",
+          ".avi",
+          ".3gp"
+        ],
+        "audio/*": [
+          ".mp3",
+          ".m4a",
+          ".wav",
+          ".aac",
+          ".ogg",
+          ".flac"
+        ]
       }
     }
   ],
-  "launch_handler": { "client_mode": "focus-existing" },
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "share_target": {
     "action": "./share-target",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
-      "files": [{ "name": "video", "accept": ["video/*"] }]
+      "files": [
+        {
+          "name": "video",
+          "accept": [
+            "video/*"
+          ]
+        }
+      ]
     }
   }
 }

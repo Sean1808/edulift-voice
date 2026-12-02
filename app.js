@@ -1,4 +1,5 @@
-/* 음성 추출기 — 추출 · 텍스트 동기 편집 · 자막 생성 (모든 처리는 기기 안에서) */
+/* 리프트 보이스 (Lift Voice) — 추출 · 텍스트 동기 편집 · 자막 생성 (모든 처리는 기기 안에서)
+   made by EDULIFT (개발자 정성윤) · Copyright © 2026 EDULIFT. All rights reserved. */
 (() => {
 'use strict';
 
@@ -192,21 +193,29 @@ function updateEmpty() {
   if (has && e) e.remove();
   if (!has && !e) library.innerHTML = '<p class="empty">동영상을 고르면 자동으로 음성을 뽑아 여기에 보관해요.</p>';
 }
+// 여러 파일 선택 모드 (합치기 · 여러 개 삭제) — 고른 순서를 기억
+let selectMode = false;
+let picked = [];
 function renderLibrary() {
   $$('.clip:not(.job)', library).forEach((n) => n.remove());
+  picked = picked.filter((id) => clips.some((c) => c.id === id));
+  if (selectMode && !clips.length) selectMode = false;
+  library.classList.toggle('selecting', selectMode);
   const frag = document.createDocumentFragment();
   for (const c of clips) {
     const el = document.createElement('div');
-    el.className = 'clip';
-    el.innerHTML = `<input type="checkbox" aria-label="합치기 선택"><div class="name"></div><div class="meta"></div>
+    const order = picked.indexOf(c.id) + 1;
+    el.className = 'clip' + (order ? ' picked' : '');
+    el.innerHTML = `<span class="pick-num" aria-hidden="true">${order || ''}</span><div class="name"></div><div class="meta"></div>
       <div class="acts"><button class="btn small primary" data-a="edit">편집 · 자막</button>
       <button class="btn small ghost" data-a="save">저장</button><button class="btn small danger" data-a="del">삭제</button></div>`;
     $('.name', el).textContent = c.name;
     const ch = c.channels.length === 1 ? '모노' : '스테레오';
     $('.meta', el).innerHTML = `${fmtDur(duration(c))} · ${ch}` + (c.segments ? ' <span class="tag">텍스트 있음</span>' : '');
-    $('input', el).addEventListener('change', updateMergeBtn);
     el.dataset.id = c.id;
+    if (selectMode) { el.setAttribute('role', 'button'); el.setAttribute('aria-pressed', String(!!order)); el.tabIndex = 0; }
     el.addEventListener('click', (e) => {
+      if (selectMode) { togglePick(c.id); return; }
       const a = e.target.dataset.a; if (!a) return;
       if (a === 'edit') openEditor(c);
       if (a === 'save') { cur = c; openSheet(); }
@@ -217,15 +226,38 @@ function renderLibrary() {
     frag.append(el);
   }
   library.append(frag);
-  updateEmpty(); updateMergeBtn();
+  updateEmpty(); updateSelectUI();
 }
-function checkedClips() { return $$('.clip:not(.job) input:checked', library).map((i) => clips.find((c) => c.id === i.closest('.clip').dataset.id)).filter(Boolean); }
-function updateMergeBtn() {
-  const n = checkedClips().length; const b = $('#mergeBtn');
-  b.hidden = n < 2; b.textContent = `선택한 ${n}개 합치기`;
+function togglePick(id) {
+  const i = picked.indexOf(id);
+  if (i >= 0) picked.splice(i, 1); else picked.push(id);
+  renderLibrary();
 }
+function setSelectMode(on) { selectMode = on; picked = []; renderLibrary(); }
+function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+function updateSelectUI() {
+  $('#selectBtn').hidden = selectMode || clips.length < 1;
+  $('#selectBar').hidden = !selectMode;
+  const n = picked.length;
+  const m = $('#mergeBtn'), d = $('#delSelBtn');
+  m.disabled = n < 2; m.textContent = n >= 2 ? `${n}개 합치기` : '합치기';
+  d.disabled = n < 1; d.textContent = n ? `${n}개 삭제` : '삭제';
+  $('#selectHint').innerHTML = n === 0 ? '파일을 <b>순서대로</b> 눌러 고르세요. 합치기는 고른 순서대로 이어 붙여요.'
+    : n === 1 ? '하나 더 고르면 합칠 수 있어요.'
+    : '고른 순서: ' + picked.map((id, k) => `${k + 1}. ${escapeHtml(clips.find((c) => c.id === id).name)}`).join(' → ');
+}
+$('#selectBtn').addEventListener('click', () => setSelectMode(true));
+$('#selectCancel').addEventListener('click', () => setSelectMode(false));
+$('#delSelBtn').addEventListener('click', () => {
+  if (!picked.length || !confirm(`고른 ${picked.length}개 파일을 삭제할까요?`)) return;
+  const n = picked.length;
+  for (const id of picked) DB.del(id).catch(() => {});
+  clips = clips.filter((c) => !picked.includes(c.id));
+  toast(`${n}개 파일을 삭제했어요`);
+  setSelectMode(false);
+});
 $('#mergeBtn').addEventListener('click', async () => {
-  const list = checkedClips().reverse(); // 오래된 것부터(목록 아래→위) 순서대로
+  const list = picked.map((id) => clips.find((c) => c.id === id)).filter(Boolean); // 고른 순서대로
   if (list.length < 2) return;
   const b = $('#mergeBtn'); b.disabled = true; b.textContent = '합치는 중…';
   try {
@@ -247,10 +279,10 @@ $('#mergeBtn').addEventListener('click', async () => {
       off += p[0].length;
     });
     const clip = { id: uid(), name: `${list[0].name} 외 ${list.length - 1}개 합침`, created: Date.now(), sampleRate: sr, channels, segments: anySegs ? segs : null };
-    clips.unshift(clip); await persist(clip); renderLibrary();
-    toast('합친 파일을 만들었어요.');
-  } catch (e) { console.error(e); toast('합치지 못했어요: ' + friendlyError(e)); }
-  b.disabled = false; updateMergeBtn();
+    clips.unshift(clip); await persist(clip);
+    toast(`${list.length}개 파일을 합쳤어요`);
+    setSelectMode(false);
+  } catch (e) { console.error(e); toast('합치지 못했어요: ' + friendlyError(e)); b.disabled = false; updateSelectUI(); }
 });
 
 /* ============================== 편집 화면 ============================== */
@@ -831,7 +863,6 @@ function showOutput(blob, name, isAudio) {
   const up = document.createElement('button'); up.className = 'btn ghost'; up.textContent = '☁ 드라이브';
   up.addEventListener('click', async () => {
     if (!Drive.ready()) { openDriveSettings('먼저 구글 드라이브를 연결해 주세요'); return; }
-    if (Drive.mode() === 'script' && blob.size > 36 * 1048576) { toast('Apps Script 연결은 36MB까지 올릴 수 있어요. 음성용 MP3로 저장하거나 구글 로그인으로 연결해 보세요.'); return; }
     const prep = Drive.prepare();
     up.disabled = true; up.textContent = '올리는 중…';
     const st = $('.status', out); st.className = 'status'; st.textContent = `드라이브에 올리는 중… (${fmtSize(blob.size)})`;
@@ -844,26 +875,10 @@ function showOutput(blob, name, isAudio) {
   $('.acts', out).append(up);
 }
 
-/* ============================== 구글 드라이브 ① Apps Script 웹 앱 ============================== */
-const ScriptDrive = {
-  get url() { return (pref('driveUrl') || '').trim(); },
-  get folder() { return (pref('driveFolder') || '').trim(); },
-  ready() { return /^https:\/\/script\.google\.com\/.+\/exec$/.test(this.url); },
-  async call(body, url = this.url, folder = this.folder) {
-    let res;
-    try {
-      res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, folderId: folderIdFrom(folder) }) });
-    } catch (e) { throw new Error('CONNECT'); }
-    let j;
-    try { j = await res.json(); } catch (e) { throw new Error('CONNECT'); }
-    if (!j.ok) throw new Error(j.error || '알 수 없는 오류');
-    return j;
-  },
-};
-/* ============================== 구글 드라이브 ② 구글 로그인 (OAuth · drive.file) ============================== */
+/* ============================== 구글 드라이브 (구글 로그인 · drive.file) ============================== */
 const CFG = window.AE_CONFIG || {};
 const G_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const G_FOLDER = '음성 추출기';
+const G_FOLDER = '리프트 보이스';
 function loadScript(src) {
   return new Promise((res, rej) => {
     if ($(`script[src="${src}"]`)) { const t = setInterval(() => { if (window.google?.accounts || window.gapi) { clearInterval(t); res(); } }, 50); setTimeout(() => { clearInterval(t); res(); }, 8000); return; }
@@ -978,31 +993,16 @@ const GDrive = {
   },
 };
 
-/* 두 방식을 하나로: 구글 로그인이 되어 있으면 우선 사용 */
+/* 저장 창에서 쓰는 드라이브 기능 */
 const Drive = {
-  mode() { return GDrive.enabled && GDrive.email ? 'google' : (ScriptDrive.ready() ? 'script' : null); },
+  mode() { return GDrive.enabled && GDrive.email ? 'google' : null; },
   ready() { return !!this.mode(); },
-  prepare() { return this.mode() === 'google' ? GDrive.getToken() : Promise.resolve(); },
-  async upload(blob, name) {
-    if (this.mode() === 'google') return GDrive.upload(blob, name);
-    const data = await blobToBase64(blob);
-    return ScriptDrive.call({ action: 'upload', name, mimeType: (blob.type || 'application/octet-stream').split(';')[0], data });
-  },
-  async doc(name, text) {
-    if (this.mode() === 'google') return GDrive.upload(new Blob([text], { type: 'text/plain' }), name, true);
-    return ScriptDrive.call({ action: 'doc', name, text });
-  },
-  folderName() { return this.mode() === 'google' ? (pref('gFolderName') || G_FOLDER) : (pref('driveFolderName') || ''); },
+  prepare() { return GDrive.getToken(); },
+  upload(blob, name) { return GDrive.upload(blob, name); },
+  doc(name, text) { return GDrive.upload(new Blob([text], { type: 'text/plain' }), name, true); },
+  folderName() { return pref('gFolderName') || G_FOLDER; },
 };
 
-function folderIdFrom(s) {
-  s = (s || '').trim(); if (!s) return '';
-  const m = s.match(/\/folders\/([\w-]{10,})/) || s.match(/[?&]id=([\w-]{10,})/);
-  return m ? m[1] : (/^[\w-]{10,}$/.test(s) ? s : '');
-}
-function blobToBase64(blob) {
-  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
-}
 function driveError(e) {
   const m = String(e && e.message || e);
   if (m === 'POPUP_CLOSED') return '로그인 창이 닫혔어요. 다시 눌러 주세요.';
@@ -1011,8 +1011,8 @@ function driveError(e) {
   if (m === 'access_denied') return '드라이브 권한을 허용해야 올릴 수 있어요. 다시 로그인할 때 체크 표시를 켜 주세요.';
   if (m === 'GIS_NOT_READY' || m === 'GIS_LOAD') return '구글 로그인을 불러오는 중이에요. 인터넷 연결을 확인하고 잠시 후 다시 눌러 주세요.';
   if (m === 'OFFLINE') return '인터넷에 연결되어 있지 않아요.';
-  if (m === 'CONNECT') return navigator.onLine === false ? '인터넷에 연결되어 있지 않아요.' : '연결하지 못했어요. 웹 앱 주소와 배포 설정(실행 계정: 나 · 액세스: 모든 사용자)을 확인해 주세요.';
-  if (/not found|찾을 수 없|No item with the given ID/i.test(m)) return '폴더를 찾을 수 없어요. 폴더 링크를 확인해 주세요.';
+  if (/admin|policy|org_internal|disallowed/i.test(m)) return '이 구글 계정은 관리자 설정으로 외부 앱 연결이 막혀 있어요. 개인 Gmail 계정으로 로그인하거나 ⬇ 파일 저장을 이용해 주세요.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return '구글 드라이브에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.';
   return m;
 }
 function driveDone(out, r, label) {
@@ -1022,6 +1022,11 @@ function driveDone(out, r, label) {
   const a = document.createElement('a'); a.className = 'btn ghost'; a.href = r.url; a.target = '_blank'; a.rel = 'noopener';
   a.textContent = label === '구글 문서' ? '📄 문서 열기' : '☁ 드라이브에서 보기';
   acts.append(a);
+  // 구글 클래스룸 공유: 클래스룸 창에서 수업·게시 형태(공지/과제/자료)를 고름
+  const cr = document.createElement('a'); cr.className = 'btn ghost';
+  cr.href = 'https://classroom.google.com/share?url=' + encodeURIComponent(r.url) + '&title=' + encodeURIComponent(label === '구글 문서' ? cur.name : label);
+  cr.target = '_blank'; cr.rel = 'noopener'; cr.textContent = '🏫 클래스룸에 공유';
+  acts.append(cr);
 }
 function driveFail(out, e) {
   const st = $('.status', out); st.className = 'status err'; st.textContent = '드라이브 저장 실패: ' + driveError(e);
@@ -1029,13 +1034,11 @@ function driveFail(out, e) {
 function updateDriveCard() {
   const m = Drive.mode();
   $('#driveCardStatus').textContent = m === 'google' ? `연결됨 · ${GDrive.email} · “${Drive.folderName()}” 폴더`
-    : m === 'script' ? '연결됨 · ' + (pref('driveFolderName') ? `“${pref('driveFolderName')}” 폴더` : '설정 완료')
-    : (GDrive.enabled ? '구글 계정으로 로그인하면 바로 드라이브에 올려요' : '연결하면 저장 창에서 바로 드라이브에 올려요');
+    : '구글 계정으로 로그인하면 드라이브·클래스룸에 바로 올려요';
   $('#driveCard').classList.toggle('on', !!m);
   renderGoogle();
 }
 function renderGoogle() {
-  $('#gSection').hidden = !GDrive.enabled;
   const inn = GDrive.enabled && !!GDrive.email;
   $('#gOut').hidden = inn; $('#gIn').hidden = !inn;
   if (inn) {
@@ -1046,15 +1049,10 @@ function renderGoogle() {
     av.textContent = ph ? '' : (pref('gName') || GDrive.email).slice(0, 1).toUpperCase();
     av.style.backgroundImage = ph ? `url("${ph}")` : '';
   }
-  $('#scriptSummary').textContent = GDrive.enabled ? '다른 방법: Apps Script로 연결 (고급)' : 'Apps Script로 연결';
 }
 function openDriveSettings(msg) {
-  $('#driveUrl').value = ScriptDrive.url; $('#driveFolder').value = ScriptDrive.folder;
-  const target = GDrive.enabled ? $('#gStatus') : $('#driveStatus');
-  $('#gStatus').textContent = ''; $('#driveStatus').textContent = '';
-  target.className = 'status' + (msg ? ' err' : ''); target.textContent = msg || (Drive.ready() ? '연결되어 있어요.' : '');
-  $('#scriptBox').open = !GDrive.enabled || Drive.mode() === 'script';
-  $('#driveGuide').open = !ScriptDrive.ready();
+  const st = $('#gStatus');
+  st.className = 'status' + (msg ? ' err' : ''); st.textContent = msg || (GDrive.enabled ? '' : '구글 로그인 설정(config.js)이 비어 있어요.');
   renderGoogle();
   $('#driveSheet').hidden = false;
   history.pushState({ drive: true }, '');
@@ -1089,33 +1087,7 @@ $('#driveCard').addEventListener('click', () => openDriveSettings());
 $('#sheetDrive').addEventListener('click', () => openDriveSettings());
 $('#driveClose').addEventListener('click', () => history.back());
 $('#driveSheet').addEventListener('click', (e) => { if (e.target.id === 'driveSheet') history.back(); });
-$('#driveSave').addEventListener('click', async () => {
-  const url = $('#driveUrl').value.trim(), folder = $('#driveFolder').value.trim(), st = $('#driveStatus');
-  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) { st.className = 'status err'; st.textContent = '웹 앱 주소는 https://script.google.com/ 으로 시작하고 /exec 로 끝나야 해요.'; return; }
-  if (folder && !folderIdFrom(folder)) { st.className = 'status err'; st.textContent = '폴더 링크를 알아볼 수 없어요. 드라이브에서 폴더를 열고 주소창의 링크를 붙여넣어 주세요.'; return; }
-  st.className = 'status'; st.textContent = '연결 확인 중…';
-  $('#driveSave').disabled = true;
-  try {
-    const r = await ScriptDrive.call({ action: 'ping' }, url, folder);
-    pref('driveUrl', url); pref('driveFolder', folder); pref('driveFolderName', r.folder);
-    st.className = 'status ok'; st.textContent = `연결됐어요! 파일은 드라이브의 “${r.folder}” 폴더에 저장돼요.`;
-    updateDriveCard();
-  } catch (e) { st.className = 'status err'; st.textContent = driveError(e); }
-  $('#driveSave').disabled = false;
-});
-$('#driveClear').addEventListener('click', () => {
-  pref('driveUrl', ''); pref('driveFolder', ''); pref('driveFolderName', '');
-  $('#driveUrl').value = ''; $('#driveFolder').value = '';
-  $('#driveStatus').className = 'status'; $('#driveStatus').textContent = '연결을 해제했어요. (드라이브에 올린 파일은 그대로예요)';
-  updateDriveCard();
-});
-$('#driveCopyCode').addEventListener('click', async () => {
-  try {
-    const code = await (await fetch('drive-uploader.gs')).text();
-    try { await navigator.clipboard.writeText(code); toast('스크립트 코드를 복사했어요. script.google.com에 붙여넣으세요.'); }
-    catch (_) { const box = $('#driveCodeBox'); box.value = code; box.hidden = false; box.select(); toast('아래 코드를 전체 선택해서 복사하세요'); }
-  } catch (e) { toast('코드를 불러오지 못했어요'); }
-});
+updateDriveCard();
 updateDriveCard();
 function toSubtitle(segs, kind) {
   const ts = (t) => {
@@ -1175,7 +1147,7 @@ window.addEventListener('drop', (e) => {
   addFiles(files);
 });
 
-// 2) 설치한 PC 앱에서 '연결 프로그램 → 음성추출'로 연 파일 받기
+// 2) 설치한 PC 앱에서 '연결 프로그램 → 리프트보이스'로 연 파일 받기
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async (params) => {
     if (!params.files || !params.files.length) return;
