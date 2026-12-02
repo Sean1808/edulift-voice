@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>음성 추출기</title>
+<meta name="description" content="동영상에서 음성을 뽑아 텍스트를 보며 편집하고 MP3·자막으로 저장">
+<meta name="theme-color" content="#4f46e5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="음성추출">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ===================== 목록 화면 ===================== -->
+<main id="home">
+  <header class="top">
+    <img src="icon-192.png" alt="" class="logo">
+    <div>
+      <h1>음성 추출기</h1>
+      <p>추출 · 편집 · 자막 — 모두 내 기기 안에서</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <label class="pick" for="file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></svg>
+      <span class="only-touch">갤러리에서 동영상 선택</span><span class="only-pc">동영상 파일 선택 또는 여기로 끌어다 놓기</span>
+      <small>여러 개를 한 번에 골라도 돼요 · 음성 파일도 가능</small>
+    </label>
+    <input id="file" type="file" accept="video/*,audio/*" multiple>
+    <label class="check"><input type="checkbox" id="optMono" checked> 모노로 추출 (음성 녹음에 적합, 용량 절반)</label>
+  </section>
+
+  <section class="card">
+    <div class="row-between">
+      <h2>내 음성 파일</h2>
+      <button class="btn small primary" id="mergeBtn" hidden>선택한 파일 합치기</button>
+    </div>
+    <div id="library"><p class="empty">동영상을 고르면 자동으로 음성을 뽑아 여기에 보관해요.</p></div>
+  </section>
+
+  <button class="card drive-card" id="driveCard">
+    <span class="drive-ico" aria-hidden="true">☁</span>
+    <span><b>구글 드라이브 연결</b><small id="driveCardStatus">연결하면 저장 창에서 바로 드라이브에 올려요</small></span>
+    <span class="chev" aria-hidden="true">›</span>
+  </button>
+
+  <button class="btn primary block" id="install" hidden>📲 휴대폰 홈 화면에 앱 설치</button>
+
+  <details class="card help">
+    <summary>사용 방법 · 단축키 · 설치하기 (PC·휴대폰)</summary>
+    <h3>편집</h3>
+    <ol>
+      <li>파일의 <b>편집</b>을 누르면 파형과 텍스트 창이 함께 열려요.</li>
+      <li><b>자막·텍스트 만들기</b>를 누르면 말한 내용을 문장 단위로 받아 적어요. (처음 한 번 모델을 내려받으니 Wi‑Fi 권장)</li>
+      <li>문장을 누르면 그 구간이 선택돼요. <b>삭제</b>·<b>묵음</b>·<b>남기기</b>를 누르면 음성과 텍스트가 함께 편집돼요.</li>
+      <li>파형을 손가락으로 끌어 원하는 구간을 직접 고를 수도 있어요.</li>
+      <li>문장 글자를 눌러 오타를 고칠 수 있어요. 자막(VTT/SRT)·텍스트(TXT)에 그대로 반영돼요.</li>
+    </ol>
+    <h3>PC 단축키</h3>
+    <p class="keys"><kbd>Space</kbd> 재생/정지 · <kbd>←</kbd><kbd>→</kbd> 1초 이동(<kbd>Shift</kbd> 5초) · <kbd>↑</kbd><kbd>↓</kbd> 이전/다음 문장 선택 · <kbd>Delete</kbd> 삭제 · <kbd>M</kbd> 묵음 · <kbd>K</kbd> 남기기 · <kbd>Ctrl</kbd>+<kbd>Z</kbd> 실행 취소 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 저장 · <kbd>+</kbd><kbd>−</kbd> 확대/축소 · <kbd>Esc</kbd> 선택 해제</p>
+    <h3>컴퓨터에 설치 (윈도우 · 맥)</h3>
+    <ol>
+      <li>크롬 또는 엣지로 이 페이지를 열고, 주소창 오른쪽의 <b>설치 아이콘(⊕ / 🖥)</b>을 누르거나 메뉴(⋮) → <b>“앱 설치”</b> (엣지: <b>앱 → 이 사이트를 앱으로 설치</b>).</li>
+      <li>바탕화면·시작 메뉴에 <b>음성추출</b> 아이콘이 생기고 별도 창으로 열려요. 인터넷 없이도 작동하고 자동으로 업데이트돼요.</li>
+      <li>설치 후 탐색기에서 동영상을 오른쪽 클릭 → <b>연결 프로그램 → 음성추출</b>로 바로 열 수 있어요.</li>
+    </ol>
+    <h3>휴대폰 홈 화면에 추가</h3>
+    <ol>
+      <li><b>안드로이드</b>: 브라우저 메뉴(⋮) → “홈 화면에 추가” 또는 “앱 설치”. 설치 후 갤러리 → 공유 → <b>음성추출</b>로 바로 보낼 수 있어요.</li>
+      <li><b>아이폰</b>: 사파리 공유 버튼(□↑) → “홈 화면에 추가”. 저장은 “공유/저장” → “파일에 저장”.</li>
+    </ol>
+    <p>※ 영상·음성은 어디에도 업로드되지 않아요. 음성 인식 모델만 처음에 인터넷에서 내려받습니다.</p>
+  </details>
+</main>
+
+<!-- ===================== 편집 화면 ===================== -->
+<section id="editor" hidden>
+  <div class="ed-sticky">
+    <div class="ed-bar">
+      <button class="icon-btn" id="edBack" aria-label="목록으로">←</button>
+      <button class="ed-title" id="edTitle" title="이름 바꾸기"></button>
+      <button class="icon-btn" id="edUndo" aria-label="실행 취소" title="실행 취소">↶</button>
+      <button class="btn small primary" id="edExport">저장</button>
+    </div>
+
+    <div class="wave-wrap">
+      <canvas id="wave"></canvas>
+      <input type="range" id="wavePos" min="0" max="1000" value="0" aria-label="보기 위치" hidden>
+    </div>
+
+    <div class="transport">
+      <button class="play" id="edPlay" aria-label="재생">▶</button>
+      <div class="clock"><b id="edTime">0:00.0</b><span id="edDur">/ 0:00.0</span></div>
+      <div class="zoom">
+        <button class="icon-btn" id="zoomOut" aria-label="축소">−</button>
+        <span id="zoomLabel">1×</span>
+        <button class="icon-btn" id="zoomIn" aria-label="확대">+</button>
+      </div>
+    </div>
+
+    <div class="selbox" id="selBox">
+      <div class="sel-info" id="selInfo">파형을 끌거나 문장을 눌러 구간을 고르세요</div>
+      <div class="nudge" id="nudge" hidden>
+        <span>시작</span><button data-n="s,-0.1">−</button><button data-n="s,0.1">+</button>
+        <span>끝</span><button data-n="e,-0.1">−</button><button data-n="e,0.1">+</button>
+        <button class="clear" id="selClear">해제</button>
+      </div>
+      <div class="ops">
+        <button class="op" data-op="delete" disabled><i>🗑</i>삭제</button>
+        <button class="op" data-op="mute" disabled><i>🔇</i>묵음</button>
+        <button class="op" data-op="crop" disabled><i>✂</i>남기기</button>
+        <button class="op" data-op="copy" disabled><i>📄</i>새 파일로</button>
+      </div>
+      <p class="kb-hint only-pc"><kbd>Space</kbd> 재생 · <kbd>↑↓</kbd> 문장 이동 · <kbd>Del</kbd> 삭제 · <kbd>M</kbd> 묵음 · <kbd>Ctrl+Z</kbd> 되돌리기</p>
+    </div>
+  </div>
+
+  <div class="tx">
+    <div class="tx-head">
+      <h2>텍스트</h2>
+      <div class="tx-tools" id="txTools" hidden>
+        <button class="chip" id="extendBtn" aria-pressed="false">이어서 선택</button>
+        <button class="chip" id="gapBtn">공백 줄이기</button>
+        <button class="chip" id="redoAsr">다시 인식</button>
+      </div>
+    </div>
+
+    <div id="asrPanel" class="asr">
+      <p>말한 내용을 문장으로 받아 적어 <b>텍스트를 보면서 편집</b>하고, 자막(VTT·SRT)과 텍스트(TXT)로 저장할 수 있어요.</p>
+      <div class="asr-opts">
+        <label>언어
+          <select id="asrLang">
+            <option value="korean">한국어</option>
+            <option value="english">영어</option>
+            <option value="">자동 감지</option>
+          </select>
+        </label>
+        <label>정확도
+          <select id="asrModel">
+            <option value="onnx-community/whisper-tiny_timestamped">빠름 (약 40MB)</option>
+            <option value="onnx-community/whisper-base_timestamped" selected>보통 (약 80MB)</option>
+            <option value="onnx-community/whisper-small_timestamped">정확 (약 250MB · 고사양)</option>
+          </select>
+        </label>
+      </div>
+      <button class="btn primary block" id="asrStart">📝 자막·텍스트 만들기</button>
+      <div id="asrProg" hidden>
+        <div class="bar"><i></i></div>
+        <div class="status" id="asrStatus"></div>
+        <button class="btn ghost small" id="asrCancel">취소</button>
+      </div>
+      <p class="hint">처음 한 번은 음성 인식 모델을 내려받아요(Wi‑Fi 권장). 이후에는 인터넷 없이도 작동해요. 휴대폰에서는 영상 길이와 비슷한 시간이 걸릴 수 있어요.</p>
+    </div>
+
+    <ol id="segList" class="segs"></ol>
+  </div>
+</section>
+
+<!-- ===================== 저장 시트 ===================== -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-labelledby="sheetTitle">
+    <div class="row-between"><h2 id="sheetTitle">저장하기</h2><button class="icon-btn" id="sheetClose" aria-label="닫기">✕</button></div>
+    <h3>음성</h3>
+    <div class="grid2">
+      <button class="exp" data-exp="voice"><b>음성용 MP3</b><span>모노 · 64kbps</span></button>
+      <button class="exp" data-exp="std"><b>표준 MP3</b><span>128kbps</span></button>
+      <button class="exp" data-exp="hq"><b>고음질 MP3</b><span>192kbps</span></button>
+      <button class="exp" data-exp="wav"><b>WAV 원음</b><span>무압축</span></button>
+    </div>
+    <h3>자막 · 텍스트</h3>
+    <div class="grid2" id="textExports">
+      <button class="exp" data-exp="vtt"><b>VTT 자막</b><span>유튜브·웹 영상용</span></button>
+      <button class="exp" data-exp="srt"><b>SRT 자막</b><span>영상 편집 앱용</span></button>
+      <button class="exp" data-exp="txt"><b>TXT 텍스트</b><span>문장만 · 줄바꿈</span></button>
+      <button class="exp" data-exp="copy"><b>텍스트 복사</b><span>문서에 붙여넣기</span></button>
+      <button class="exp wide" data-exp="gdoc"><b>☁ 구글 문서로 저장</b><span>받아 적은 텍스트로 드라이브에 Google Docs 문서 만들기</span></button>
+    </div>
+    <p class="hint" id="textHint" hidden>자막을 저장하려면 먼저 “자막·텍스트 만들기”를 해 주세요.</p>
+    <p class="hint">묵음 처리한 문장은 자막·텍스트에서 빠져요. 원본 영상에 자막을 붙이려면 음성을 자르기 전에 자막을 저장하세요.</p>
+    <div id="sheetOut"></div>
+    <button class="linkish" id="sheetDrive">☁ 구글 드라이브 연결 설정</button>
+  </div>
+</div>
+
+<!-- ===================== 구글 드라이브 연결 ===================== -->
+<div id="driveSheet" class="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-labelledby="driveTitle">
+    <div class="row-between"><h2 id="driveTitle">☁ 구글 드라이브 연결</h2><button class="icon-btn" id="driveClose" aria-label="닫기">✕</button></div>
+    <p class="drive-lead">처음 한 번만 설정하면, 저장 창의 <b>☁ 드라이브</b> 버튼으로 음성·자막·텍스트 파일이 내 드라이브 폴더에 바로 올라가요.</p>
+    <label class="field">웹 앱 주소
+      <input id="driveUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+    </label>
+    <label class="field">저장할 폴더 <span>(선택 · 비우면 “음성 추출기” 폴더를 자동으로 만들어요)</span>
+      <input id="driveFolder" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="드라이브 폴더 링크를 붙여넣기">
+    </label>
+    <div class="acts2">
+      <button class="btn primary" id="driveSave">저장하고 연결 확인</button>
+      <button class="btn ghost" id="driveClear">연결 해제</button>
+    </div>
+    <div class="status" id="driveStatus"></div>
+
+    <details class="drive-guide" id="driveGuide">
+      <summary>처음 설정하는 방법 (3분)</summary>
+      <ol>
+        <li><button class="btn small ghost" id="driveCopyCode">📋 스크립트 코드 복사</button></li>
+        <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com 새 프로젝트 열기 ↗</a> → 원래 있던 내용을 지우고 <b>붙여넣기</b> → 💾 저장</li>
+        <li>오른쪽 위 <b>배포 → 새 배포</b> → 유형 선택(⚙) → <b>웹 앱</b><br>· 실행 계정: <b>나</b><br>· 액세스 권한이 있는 사용자: <b>모든 사용자</b></li>
+        <li><b>배포</b> → <b>액세스 승인</b> → 내 계정 선택 → “확인되지 않은 앱” 화면이 나오면 <b>고급 → (프로젝트 이름)으로 이동 → 허용</b></li>
+        <li>나온 <b>웹 앱 URL</b>(…/exec로 끝남)을 복사해 위 칸에 붙여넣고 <b>저장하고 연결 확인</b></li>
+      </ol>
+      <p class="hint">PC에서 설정하는 게 편해요. 주소는 이 기기에만 저장되니, 휴대폰과 PC에 각각 한 번씩 붙여넣으세요(카톡 ‘나와의 채팅’으로 보내면 편해요).</p>
+      <p class="hint">회사(워크스페이스) 계정에서 “모든 사용자”를 고를 수 없으면 관리자 설정 때문이에요. 그때는 개인 Gmail 계정으로 만들면 돼요.</p>
+    </details>
+    <p class="hint">⚠ 웹 앱 주소를 아는 사람은 내 드라이브에 파일을 올릴 수 있어요. 다른 사람에게 공유하지 마세요.</p>
+    <textarea id="driveCodeBox" readonly hidden></textarea>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<div id="dropOverlay" class="drop" hidden><div>여기에 놓으면 음성을 추출해요</div></div>
+
+<script src="app.js"></script>
+</body>
+</html>
