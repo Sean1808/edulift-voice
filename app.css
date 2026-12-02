@@ -279,7 +279,7 @@ a.btn.primary, a.btn.primary:visited { color: #fff; }
 .out-file .btn { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; padding: 11px 8px; font-size: 14px; }
 .out-file .btn .ico { margin-right: .3em; }
 
-/* ---------- TRACE 채점 제출 ---------- */
+/* ---------- Google 드라이브로 제출 ---------- */
 .i-trace { background-image: url("icons/trace.png"); }
 .exp.trace-btn { border-color: #c7d2fe; background: linear-gradient(135deg, #eef0ff, #e5f8f6); }
 .exp.trace-btn b { font-size: 15.5px; }

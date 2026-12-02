@@ -704,12 +704,13 @@ $('#redoAsr').addEventListener('click', () => {
 });
 
 /* ---------- 음성 인식 (Whisper, 기기 안에서) ---------- */
-let asrWorker = null, asrRunningFor = null;
+let asrWorker = null, asrRunningFor = null, asrDevice = '';
 $('#asrLang').value = pref('lang') ?? 'korean';
-$('#asrModel').value = pref('model') || 'onnx-community/whisper-base_timestamped';
-if (!$('#asrModel').value) $('#asrModel').value = 'onnx-community/whisper-base_timestamped';
+// 기본은 최고 정확도(large-v3-turbo). 예전 설정(model)은 쓰지 않고 새 키(model2)로 기억
+$('#asrModel').value = pref('model2') || 'onnx-community/whisper-large-v3-turbo_timestamped';
+if (!$('#asrModel').value) $('#asrModel').value = 'onnx-community/whisper-large-v3-turbo_timestamped';
 $('#asrLang').addEventListener('change', (e) => pref('lang', e.target.value));
-$('#asrModel').addEventListener('change', (e) => pref('model', e.target.value));
+$('#asrModel').addEventListener('change', (e) => pref('model2', e.target.value));
 $('#asrStart').addEventListener('click', startAsr);
 $('#asrCancel').addEventListener('click', () => { cancelAsr(); toast('인식을 취소했어요'); });
 
@@ -746,10 +747,11 @@ async function startAsr() {
     if (myWorker !== asrWorker) return;
     const m = e.data;
     if (m.type === 'load') asrUI(true, m.text, m.progress * 0.25);
+    else if (m.type === 'device') { asrDevice = m.label; }
     else if (m.type === 'segments') {
       if (clip.channels[0].length !== audioLen) return;
       clip.segments.push(...m.segments.map((s) => ({ id: uid(), start: s.start, end: s.end, text: s.text })));
-      asrUI(true, `받아 적는 중… ${Math.round(m.progress * 100)}%`, 0.25 + m.progress * 0.75);
+      asrUI(true, `받아 적는 중… ${Math.round(m.progress * 100)}%${asrDevice ? ' · ' + asrDevice : ''}`, 0.25 + m.progress * 0.75);
       if (cur === clip) { renderTranscript(); segList.append(live); draw(); }
     } else if (m.type === 'done') {
       asrWorker.terminate(); asrWorker = null; asrRunningFor = null;
@@ -764,7 +766,9 @@ async function startAsr() {
       asrUI(false);
       if (cur === clip) renderTranscript();
       alert('음성 인식 실패: ' + (/fetch|network|Failed to load/i.test(m.message)
-        ? '모델을 내려받지 못했어요. 인터넷 연결을 확인해 주세요.' : friendlyError(new Error(m.message))));
+        ? '모델을 내려받지 못했어요. 인터넷 연결을 확인해 주세요.'
+        : /memory|allocat|OrtRun|out of|Aborted|RangeError/i.test(m.message) ? '이 기기의 메모리로는 이 모델을 돌리기 어려워요. 정확도를 ‘정확’이나 ‘보통’으로 낮춰 다시 해 주세요.'
+        : friendlyError(new Error(m.message))));
     }
   };
   asrWorker.onerror = (e) => { if (myWorker === asrWorker) asrWorker.onmessage({ data: { type: 'error', message: e.message || '작업자 오류' } }); };
@@ -1101,8 +1105,8 @@ $('#driveSheet').addEventListener('click', (e) => { if (e.target.id === 'driveSh
 updateDriveCard();
 updateDriveCard();
 
-/* ============================== TRACE 채점 제출 ============================== */
-const TRACE_ROOT = 'TRACE 제출';
+/* ============================== Google 드라이브로 제출 (학생 정보 + 원본 음성) ============================== */
+const TRACE_ROOT = '구술평가 제출';
 const safeName = (s) => String(s || '').trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
 const pad2 = (n) => String(n).padStart(2, '0');
 function stamp(d) { return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`; }
@@ -1152,7 +1156,7 @@ $('#trSubmit').addEventListener('click', async () => {
   if (!i.task) return fail('과제 코드를 입력해 주세요.');
   if (!i.grade || !i.cls || !i.no) return fail('학년·반·번호를 입력해 주세요.');
   if (!i.name) return fail('학생 이름을 입력해 주세요.');
-  if (!Drive.ready()) { openDriveSettings('TRACE 제출에는 구글 로그인이 필요해요'); return; }
+  if (!Drive.ready()) { openDriveSettings('드라이브로 제출하려면 구글 로그인이 필요해요'); return; }
   const prep = Drive.prepare();                       // 로그인 창은 클릭 직후
   pref('trTask', i.task); pref('trGrade', i.grade); pref('trClass', i.cls);
   btn.disabled = true; $('#trOut').innerHTML = '';
@@ -1166,10 +1170,10 @@ $('#trSubmit').addEventListener('click', async () => {
     const root = await ensureFolder(TRACE_ROOT, 'root');
     const folder = await ensureFolder(i.task, root.id);
     const fo = { id: folder.id, name: folder.name, url: folder.webViewLink };
-    st.textContent = `TRACE 폴더로 올리는 중… (${fmtSize(mp3.size)})`;
+    st.textContent = `드라이브로 올리는 중… (${fmtSize(mp3.size)})`;
     const audio = await GDrive.upload(new File([mp3], i.base + '.mp3', { type: 'audio/mpeg' }), i.base + '.mp3', false, fo);
     const info = {
-      app: 'Lift Voice (리프트 보이스)', format: 'trace-submission/1',
+      app: 'Lift Voice (리프트 보이스)', format: 'liftvoice-submission/1',
       task: i.task, student: { grade: +i.grade, class: +i.cls, number: +i.no, id: i.sid, name: i.name },
       audio: { file: i.base + '.mp3', url: audio.url, mime: 'audio/mpeg', bitrateKbps: 64, channels: 1, sampleRate: cur.sampleRate,
         durationSec: +duration(cur).toFixed(2), sizeBytes: mp3.size, sha256: hash },
@@ -1184,7 +1188,7 @@ $('#trSubmit').addEventListener('click', async () => {
     const a1 = document.createElement('a'); a1.className = 'btn ghost'; a1.href = fo.url; a1.target = '_blank'; a1.rel = 'noopener'; iconLabel(a1, 'drive', '폴더 열기');
     const a2 = document.createElement('button'); a2.className = 'btn ghost'; a2.textContent = '다음 학생'; a2.addEventListener('click', () => history.back());
     $('#trOut').append(a1, a2);
-    toast(`${i.name} 학생 음성을 TRACE로 제출했어요`);
+    toast(`${i.name} 학생 음성을 드라이브에 제출했어요`);
   } catch (e) { console.error(e); fail('제출 실패: ' + driveError(e)); }
   btn.disabled = false;
 });

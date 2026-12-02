@@ -44,13 +44,34 @@ function groupWords(words) {
 
 const JUNK = /^(\s*[\[(♪].*[\])♪]?\s*|\s*(시청해\s*주셔서\s*감사합니다|구독과\s*좋아요|MBC\s*뉴스.*|자막.*제공.*)[.!]?\s*)$/i;
 
+// 실행 방식 고르기: 큰 모델(large)은 그래픽 가속(WebGPU)이 되면 그것으로, 아니면 CPU(WASM)
+async function plans(model) {
+  const big = /large/.test(model);
+  const list = [];
+  if (big && self.navigator && navigator.gpu) {
+    try {
+      const ad = await navigator.gpu.requestAdapter();
+      if (ad) {
+        const f16 = ad.features.has('shader-f16');
+        list.push({ device: 'webgpu', dtype: { encoder_model: f16 ? 'fp16' : 'q4', decoder_model_merged: 'q4' }, label: '그래픽 가속' });
+      }
+    } catch (_) {}
+  }
+  list.push({ device: 'wasm', dtype: 'q8', label: 'CPU' });
+  return list;
+}
+
 self.onmessage = async (e) => {
   const { audio, lang, model } = e.data;
   try {
     const files = {};
-    const asr = await pipeline('automatic-speech-recognition', model, {
-      dtype: 'q8',
-      device: 'wasm',
+    let asr = null, used = null, lastErr = null;
+    for (const plan of await plans(model)) {
+      try {
+        self.postMessage({ type: 'load', progress: 0, text: `인식 모델 준비 중… (${plan.label})` });
+        asr = await pipeline('automatic-speech-recognition', model, {
+      dtype: plan.dtype,
+      device: plan.device,
       progress_callback: (p) => {
         if (p.status === 'progress' && p.total) {
           files[p.file] = { loaded: p.loaded, total: p.total };
@@ -58,10 +79,15 @@ self.onmessage = async (e) => {
           const loaded = all.reduce((s, f) => s + f.loaded, 0), total = all.reduce((s, f) => s + f.total, 0);
           self.postMessage({ type: 'load', progress: loaded / total, text: `인식 모델 내려받는 중… ${(loaded / 1048576).toFixed(0)} / ${(total / 1048576).toFixed(0)}MB` });
         } else if (p.status === 'ready') {
-          self.postMessage({ type: 'load', progress: 1, text: '인식 모델 준비 완료' });
+          self.postMessage({ type: 'load', progress: 1, text: `인식 모델 준비 완료 (${plan.label})` });
         }
       },
     });
+        used = plan; break;
+      } catch (err) { lastErr = err; asr = null; }          // 그래픽 가속 실패 → CPU로 다시
+    }
+    if (!asr) throw lastErr || new Error('MODEL_LOAD');
+    self.postMessage({ type: 'device', device: used.device, label: used.label });
 
     const baseOpts = { task: 'transcribe' };
     if (lang) baseOpts.language = lang;

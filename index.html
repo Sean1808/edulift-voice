@@ -165,9 +165,10 @@
         </label>
         <label>정확도
           <select id="asrModel">
+            <option value="onnx-community/whisper-large-v3-turbo_timestamped" selected>최고 정확도 (약 1GB · PC 권장)</option>
+            <option value="onnx-community/whisper-small_timestamped">정확 (약 250MB)</option>
+            <option value="onnx-community/whisper-base_timestamped">보통 (약 80MB)</option>
             <option value="onnx-community/whisper-tiny_timestamped">빠름 (약 40MB)</option>
-            <option value="onnx-community/whisper-base_timestamped" selected>보통 (약 80MB)</option>
-            <option value="onnx-community/whisper-small_timestamped">정확 (약 250MB · 고사양)</option>
           </select>
         </label>
       </div>
@@ -177,7 +178,7 @@
         <div class="status" id="asrStatus"></div>
         <button class="btn ghost small" id="asrCancel">취소</button>
       </div>
-      <p class="hint">처음 한 번은 음성 인식 모델을 내려받아요(Wi‑Fi 권장). 이후에는 인터넷 없이도 작동해요. 휴대폰에서는 영상 길이와 비슷한 시간이 걸릴 수 있어요.</p>
+      <p class="hint">기본은 가장 정확한 Whisper large-v3-turbo예요. 처음 한 번 모델(약 1GB)을 내려받으니 Wi‑Fi에서 해 주세요. 이후에는 인터넷 없이도 돼요. 그래픽 가속(WebGPU)이 되는 PC에서 가장 빠르고, 휴대폰에서 멈추거나 너무 느리면 ‘정확’을 고르세요.</p>
     </div>
 
     <ol id="segList" class="segs"></ol>
@@ -188,7 +189,7 @@
 <div id="sheet" class="sheet" hidden>
   <div class="sheet-card" role="dialog" aria-labelledby="sheetTitle">
     <div class="row-between"><h2 id="sheetTitle">저장하기</h2><button class="icon-btn" id="sheetClose" aria-label="닫기">✕</button></div>
-    <button class="exp wide trace-btn" data-exp="trace"><b><span class="ico i-trace" aria-hidden="true"></span>TRACE 채점 제출</b><span>원본 음성과 학생 정보를 학교 구글 드라이브 TRACE 폴더로 · 평가용</span></button>
+    <button class="exp wide trace-btn" data-exp="trace"><b><span class="ico i-drive" aria-hidden="true"></span>Google 드라이브로 제출</b><span>원본 음성과 학생 정보를 구글 드라이브 과제 폴더로 · 구술평가용</span></button>
     <h3>음성</h3>
     <div class="grid2">
       <button class="exp" data-exp="voice"><b>음성용 MP3</b><span>모노 · 64kbps</span></button>
@@ -237,11 +238,11 @@
   </div>
 </div>
 
-<!-- ===================== TRACE 채점 제출 ===================== -->
+<!-- ===================== Google 드라이브로 제출 (학생 정보 + 원본 음성) ===================== -->
 <div id="traceSheet" class="sheet" hidden>
   <div class="sheet-card" role="dialog" aria-labelledby="traceTitle">
-    <div class="row-between"><h2 id="traceTitle"><span class="ico i-trace" aria-hidden="true"></span>TRACE 채점 제출</h2><button class="icon-btn" id="traceClose" aria-label="닫기">✕</button></div>
-    <p class="drive-lead">구술평가 <b>원본 음성</b>을 학교 구글 드라이브의 <b>TRACE 제출</b> 폴더로 올려요. TRACE가 이 폴더의 음성을 범용 AI로 분석해 교사 채점을 돕습니다.</p>
+    <div class="row-between"><h2 id="traceTitle"><span class="ico i-drive" aria-hidden="true"></span>Google 드라이브로 제출</h2><button class="icon-btn" id="traceClose" aria-label="닫기">✕</button></div>
+    <p class="drive-lead">구술평가 <b>원본 음성</b>을 학생 정보와 함께 구글 드라이브의 <b>과제 폴더</b>로 올려요. 과제별로 모아 채점하거나 보관할 때 쓰세요.</p>
     <label class="field">과제 코드 <span>(같은 과제는 같은 폴더에 모여요)</span>
       <input id="trTask" autocomplete="off" placeholder="예: 2학년_영어_구술평가1">
     </label>
@@ -253,7 +254,7 @@
     <label class="field">학생 이름<input id="trName" autocomplete="off" placeholder="홍길동"></label>
     <div class="tr-warn" id="trEdited" hidden>⚠ 편집한 음성이에요. 평가 증거로는 <b>편집하지 않은 원본</b> 제출을 권장해요. (편집 이력은 정보 파일에 함께 기록돼요)</div>
     <div class="tr-preview">올라갈 파일<code id="trFile"></code><small id="trPath"></small></div>
-    <button class="btn primary block" id="trSubmit">TRACE 폴더로 제출</button>
+    <button class="btn primary block" id="trSubmit">Google 드라이브로 제출</button>
     <div class="status" id="trStatus"></div>
     <div class="acts2" id="trOut"></div>
     <p class="hint">음성(MP3)과 정보 파일(JSON: 학생·과제·촬영 일시·길이·원본 확인값·편집 이력) 2개가 올라가요. 구글 로그인이 필요해요.</p>
