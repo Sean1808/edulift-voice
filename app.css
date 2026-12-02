@@ -278,3 +278,16 @@ a.btn.primary, a.btn.primary:visited { color: #fff; }
 /* 결과 상자 버튼: 아이콘+글자를 한 줄로 */
 .out-file .btn { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; padding: 11px 8px; font-size: 14px; }
 .out-file .btn .ico { margin-right: .3em; }
+
+/* ---------- TRACE 채점 제출 ---------- */
+.i-trace { background-image: url("icons/trace.png"); }
+.exp.trace-btn { border-color: #c7d2fe; background: linear-gradient(135deg, #eef0ff, #e5f8f6); }
+.exp.trace-btn b { font-size: 15.5px; }
+@media (prefers-color-scheme: dark) { .exp.trace-btn { border-color: #3b4070; background: linear-gradient(135deg, #252a44, #173a3a); } }
+#traceTitle .ico { width: 22px; height: 22px; vertical-align: -4px; }
+.tr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tr-warn { font-size: 13px; line-height: 1.55; background: var(--mute-soft); color: var(--text); border-radius: 12px; padding: 10px 12px; margin: 2px 0 12px; }
+.tr-preview { background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 12.5px; color: var(--muted); display: grid; gap: 4px; }
+.tr-preview code { font: 600 13px ui-monospace, Menlo, Consolas, monospace; color: var(--text); word-break: break-all; }
+#trOut:empty { display: none; }
+#trOut { margin-top: 10px; }

@@ -174,7 +174,8 @@ async function runJobs() {
       if (j.mono) channels = [mixMono(channels)];
       if (!hasSound(channels[0])) throw new Error('NO_AUDIO');
       bar.style.width = '100%';
-      const clip = { id: uid(), name: baseName(j.file.name), created: Date.now(), sampleRate: audio.sampleRate, channels, segments: null };
+      const clip = { id: uid(), name: baseName(j.file.name), created: Date.now(), sampleRate: audio.sampleRate, channels, segments: null,
+        source: { name: j.file.name || '', size: j.file.size || 0, type: j.file.type || '', lastModified: j.file.lastModified || null }, editLog: [] };
       clips.unshift(clip);
       await persist(clip);
       j.el.remove();
@@ -314,7 +315,7 @@ function closeEditor() {
   renderLibrary();
 }
 $('#edBack').addEventListener('click', () => history.back());
-window.addEventListener('popstate', () => { if (!$('#driveSheet').hidden) { $('#driveSheet').hidden = true; return; } if (!$('#sheet').hidden) { closeSheet(); return; } if (!$('#editor').hidden) closeEditor(); });
+window.addEventListener('popstate', () => { if (!$('#driveSheet').hidden) { $('#driveSheet').hidden = true; return; } if (!$('#traceSheet').hidden) { $('#traceSheet').hidden = true; return; } if (!$('#sheet').hidden) { closeSheet(); return; } if (!$('#editor').hidden) closeEditor(); });
 $('#edTitle').addEventListener('click', () => {
   const n = prompt('파일 이름', cur.name); if (n && n.trim()) { cur.name = n.trim(); $('#edTitle').textContent = cur.name; persistSoon(cur); }
 });
@@ -518,13 +519,17 @@ function updatePlayBtn() { const b = $('#edPlay'); b.textContent = src ? '❚❚
 $('#edPlay').addEventListener('click', () => { if (src) { stop(); draw(); } else play(); });
 
 /* ---------- 편집 동작 (음성 + 텍스트 동시) ---------- */
+function logEdit(op, range, n) {
+  cur.editLog = cur.editLog || [];
+  cur.editLog.push({ op, from: range ? +range.s.toFixed(2) : null, to: range ? +range.e.toFixed(2) : null, count: n || undefined, at: new Date().toISOString() });
+}
 function snapshot() {
-  undoStack.push({ channels: cur.channels, segments: cur.segments && cur.segments.map((s) => ({ ...s })) });
+  undoStack.push({ channels: cur.channels, segments: cur.segments && cur.segments.map((s) => ({ ...s })), editLog: (cur.editLog || []).slice() });
   if (undoStack.length > 20) undoStack.shift();
 }
 $('#edUndo').addEventListener('click', () => {
   const u = undoStack.pop(); if (!u) return;
-  stop(); cur.channels = u.channels; cur.segments = u.segments; sel = null;
+  stop(); cur.channels = u.channels; cur.segments = u.segments; cur.editLog = u.editLog || []; sel = null;
   onAudioChanged(); renderTranscript(); updateSelUI(); persistSoon(cur); toast('되돌렸어요');
 });
 
@@ -586,6 +591,7 @@ $$('.op').forEach((b) => b.addEventListener('click', async () => {
     return;
   }
   stop(); snapshot();
+  logEdit(op, sel);
   const msg = OPS[op]();
   onAudioChanged(); renderTranscript(); updateSelUI(); persistSoon(cur); toast(msg);
 }));
@@ -598,6 +604,7 @@ $('#gapBtn').addEventListener('click', () => {
   const total = gaps.reduce((s, g) => s + (g.e - g.s) - 0.3, 0);
   if (!confirm(`문장 사이 공백 ${gaps.length}곳을 0.3초로 줄일까요? (약 ${total.toFixed(1)}초 짧아짐)`)) return;
   stop(); snapshot();
+  logEdit('gaps', { s: 0, e: duration(cur) }, gaps.length);
   for (let i = gaps.length - 1; i >= 0; i--) { const g = gaps[i]; cutRange(g.s + 0.15, g.e - 0.15); }
   sel = null; onAudioChanged(); renderTranscript(); updateSelUI(); persistSoon(cur);
   toast(`공백 ${gaps.length}곳을 줄였어요`);
@@ -780,6 +787,7 @@ $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') hist
 $$('.exp').forEach((b) => b.addEventListener('click', async () => {
   const kind = b.dataset.exp, out = $('#sheetOut');
   const segs = (cur.segments || []).filter((s) => !s.muted && s.text.trim());
+  if (kind === 'trace') { openTraceSheet(); return; }
   if (kind === 'gdoc') {
     if (!Drive.ready()) { openDriveSettings('먼저 구글 드라이브를 연결해 주세요'); return; }
     const prep = Drive.prepare();                    // 로그인 창은 클릭 직후에 열어야 함
@@ -956,8 +964,8 @@ const GDrive = {
     pref('gFolderId', f.id); pref('gFolderName', f.name);
     return { id: f.id, name: f.name, url: f.webViewLink };
   },
-  async upload(blob, name, asDoc) {
-    const fo = await this.folder();
+  async upload(blob, name, asDoc, folder) {
+    const fo = folder || await this.folder();
     const type = (blob.type || 'application/octet-stream').split(';')[0];
     const meta = { name: asDoc ? name : name, parents: [fo.id] };
     if (asDoc) meta.mimeType = 'application/vnd.google-apps.document';
@@ -1092,6 +1100,95 @@ $('#driveClose').addEventListener('click', () => history.back());
 $('#driveSheet').addEventListener('click', (e) => { if (e.target.id === 'driveSheet') history.back(); });
 updateDriveCard();
 updateDriveCard();
+
+/* ============================== TRACE 채점 제출 ============================== */
+const TRACE_ROOT = 'TRACE 제출';
+const safeName = (s) => String(s || '').trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_');
+const pad2 = (n) => String(n).padStart(2, '0');
+function stamp(d) { return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`; }
+function traceInfo() {
+  const v = (id) => $(id).value.trim();
+  const task = v('#trTask'), g = v('#trGrade'), c = v('#trClass'), no = v('#trNo'), name = v('#trName');
+  const sid = g && c && no ? `${g}${pad2(c)}${pad2(no)}` : '';
+  const when = cur.source && cur.source.lastModified ? new Date(cur.source.lastModified) : new Date(cur.created || Date.now());
+  const base = [safeName(task) || '과제', sid || '학번', safeName(name) || '이름', stamp(when)].join('_');
+  return { task, grade: g, cls: c, no, name, sid, when, base };
+}
+function updateTracePreview() {
+  const i = traceInfo();
+  $('#trFile').textContent = i.base + '.mp3';
+  $('#trPath').textContent = `내 드라이브 › ${TRACE_ROOT} › ${i.task || '과제 코드'}`;
+}
+function openTraceSheet() {
+  $('#trTask').value = pref('trTask') || ''; $('#trGrade').value = pref('trGrade') || ''; $('#trClass').value = pref('trClass') || '';
+  const prev = cur.trace || {};
+  $('#trNo').value = prev.no || ''; $('#trName').value = prev.name || '';
+  $('#trEdited').hidden = !(cur.editLog && cur.editLog.length);
+  $('#trStatus').textContent = ''; $('#trStatus').className = 'status'; $('#trOut').innerHTML = '';
+  updateTracePreview();
+  $('#traceSheet').hidden = false;
+  history.pushState({ trace: true }, '');
+}
+['#trTask', '#trGrade', '#trClass', '#trNo', '#trName'].forEach((id) => $(id).addEventListener('input', updateTracePreview));
+$('#traceClose').addEventListener('click', () => history.back());
+$('#traceSheet').addEventListener('click', (e) => { if (e.target.id === 'traceSheet') history.back(); });
+async function sha256Hex(blob) {
+  if (!(window.crypto && crypto.subtle)) return null;      // 보안 연결(https)이 아니면 계산 불가 → 기록만 비움
+  const h = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// 드라이브에서 폴더 찾기(이 앱이 만든 폴더) → 없으면 만들기
+async function ensureFolder(name, parentId) {
+  const esc = name.replace(/'/g, "\\'");
+  const q = encodeURIComponent(`name='${esc}' and mimeType='application/vnd.google-apps.folder' and trashed=false and '${parentId}' in parents`);
+  const list = await (await GDrive.api(`drive/v3/files?q=${q}&spaces=drive&fields=files(id,name,webViewLink)`)).json();
+  if (list.files && list.files[0]) return list.files[0];
+  return (await GDrive.api('drive/v3/files?fields=id,name,webViewLink', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.folder', parents: [parentId] }) })).json();
+}
+$('#trSubmit').addEventListener('click', async () => {
+  const i = traceInfo(), st = $('#trStatus'), btn = $('#trSubmit');
+  const fail = (m) => { st.className = 'status err'; st.textContent = m; };
+  if (!i.task) return fail('과제 코드를 입력해 주세요.');
+  if (!i.grade || !i.cls || !i.no) return fail('학년·반·번호를 입력해 주세요.');
+  if (!i.name) return fail('학생 이름을 입력해 주세요.');
+  if (!Drive.ready()) { openDriveSettings('TRACE 제출에는 구글 로그인이 필요해요'); return; }
+  const prep = Drive.prepare();                       // 로그인 창은 클릭 직후
+  pref('trTask', i.task); pref('trGrade', i.grade); pref('trClass', i.cls);
+  btn.disabled = true; $('#trOut').innerHTML = '';
+  try {
+    await prep;
+    st.className = 'status'; st.textContent = '음성 파일 만드는 중… 0%';
+    const mp3 = await encodeMp3([mixMono(cur.channels)], cur.sampleRate, 64, (p) => { st.textContent = `음성 파일 만드는 중… ${Math.round(p * 100)}%`; });
+    st.textContent = '원본 확인값 계산 중…';
+    const hash = await sha256Hex(mp3);
+    st.textContent = '드라이브 폴더 준비 중…';
+    const root = await ensureFolder(TRACE_ROOT, 'root');
+    const folder = await ensureFolder(i.task, root.id);
+    const fo = { id: folder.id, name: folder.name, url: folder.webViewLink };
+    st.textContent = `TRACE 폴더로 올리는 중… (${fmtSize(mp3.size)})`;
+    const audio = await GDrive.upload(new File([mp3], i.base + '.mp3', { type: 'audio/mpeg' }), i.base + '.mp3', false, fo);
+    const info = {
+      app: 'Lift Voice (리프트 보이스)', format: 'trace-submission/1',
+      task: i.task, student: { grade: +i.grade, class: +i.cls, number: +i.no, id: i.sid, name: i.name },
+      audio: { file: i.base + '.mp3', url: audio.url, mime: 'audio/mpeg', bitrateKbps: 64, channels: 1, sampleRate: cur.sampleRate,
+        durationSec: +duration(cur).toFixed(2), sizeBytes: mp3.size, sha256: hash },
+      source: { file: (cur.source && cur.source.name) || cur.name, recordedAt: i.when.toISOString(), sizeBytes: (cur.source && cur.source.size) || null },
+      edited: !!(cur.editLog && cur.editLog.length), editLog: cur.editLog || [],
+      submittedAt: new Date().toISOString(),
+    };
+    await GDrive.upload(new File([JSON.stringify(info, null, 2)], i.base + '.json', { type: 'application/json' }), i.base + '.json', false, fo);
+    cur.trace = { no: i.no, name: i.name, task: i.task, at: info.submittedAt, url: audio.url, folderUrl: fo.url };
+    persistSoon(cur);
+    st.className = 'status ok'; st.textContent = `제출 완료! ${TRACE_ROOT} › ${i.task} 폴더에 올렸어요.`;
+    const a1 = document.createElement('a'); a1.className = 'btn ghost'; a1.href = fo.url; a1.target = '_blank'; a1.rel = 'noopener'; iconLabel(a1, 'drive', '폴더 열기');
+    const a2 = document.createElement('button'); a2.className = 'btn ghost'; a2.textContent = '다음 학생'; a2.addEventListener('click', () => history.back());
+    $('#trOut').append(a1, a2);
+    toast(`${i.name} 학생 음성을 TRACE로 제출했어요`);
+  } catch (e) { console.error(e); fail('제출 실패: ' + driveError(e)); }
+  btn.disabled = false;
+});
+
 function toSubtitle(segs, kind) {
   const ts = (t) => {
     const ms = Math.round(t * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
@@ -1165,7 +1262,7 @@ document.addEventListener('keydown', (e) => {
   const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === 'Escape') {
-    if (!$('#driveSheet').hidden || !$('#sheet').hidden) { history.back(); return; }
+    if (!$('#driveSheet').hidden || !$('#traceSheet').hidden || !$('#sheet').hidden) { history.back(); return; }
     if (typing) { t.blur(); return; }
     if (sel) { sel = null; updateSelUI(); draw(); }
     return;
