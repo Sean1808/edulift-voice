@@ -234,6 +234,9 @@ function togglePick(id) {
   renderLibrary();
 }
 function setSelectMode(on) { selectMode = on; picked = []; renderLibrary(); }
+// 버튼·문구 앞 아이콘 (icons/ 폴더 이미지)
+function ICON(n) { return `<span class="ico i-${n}" aria-hidden="true"></span>`; }
+function iconLabel(el, n, text) { el.innerHTML = ICON(n) + escapeHtml(text); }
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 function updateSelectUI() {
   $('#selectBtn').hidden = selectMode || clips.length < 1;
@@ -831,7 +834,7 @@ function showOutput(blob, name, isAudio) {
   $('.status', out).textContent = `완료! ${name} · ${fmtSize(blob.size)}`;
   if (isAudio) $('audio', out).src = url;
   const a = document.createElement('a');
-  a.className = 'btn primary'; a.href = url; a.download = name; a.textContent = '⬇ 파일 저장';
+  a.className = 'btn primary'; a.href = url; a.download = name; iconLabel(a, 'save', '파일 저장');
   $('.acts', out).append(a);
   // 공유: 휴대폰 공유 창 (카톡·파일에 저장·드라이브 앱 등)
   const type = (blob.type || 'application/octet-stream').split(';')[0];
@@ -847,7 +850,7 @@ function showOutput(blob, name, isAudio) {
   // PC(윈도우·맥)의 공유 창은 보낼 곳이 적어 헷갈리므로 휴대폰·태블릿에서만 표시
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   if (isMobile && (canFile || asText)) {
-    const s = document.createElement('button'); s.className = 'btn ghost'; s.textContent = canFile ? '📤 공유/저장' : '📤 글로 공유';
+    const s = document.createElement('button'); s.className = 'btn ghost'; iconLabel(s, 'share', canFile ? '공유/저장' : '글로 공유');
     s.addEventListener('click', async () => {
       try {
         if (canFile) await navigator.share({ files: [file] });
@@ -855,12 +858,12 @@ function showOutput(blob, name, isAudio) {
       } catch (e) {
         if (e.name === 'AbortError') return;
         console.warn('share', e);
-        toast(`공유하지 못했어요 (${e.name || '오류'}). ⬇ 파일 저장을 이용해 주세요.`);
+        toast(`공유하지 못했어요 (${e.name || '오류'}). ‘파일 저장’을 이용해 주세요.`);
       }
     });
     $('.acts', out).append(s);
   }
-  const up = document.createElement('button'); up.className = 'btn ghost'; up.textContent = '☁ 드라이브';
+  const up = document.createElement('button'); up.className = 'btn ghost'; iconLabel(up, 'drive', '드라이브');
   up.addEventListener('click', async () => {
     if (!Drive.ready()) { openDriveSettings('먼저 구글 드라이브를 연결해 주세요'); return; }
     const prep = Drive.prepare();
@@ -870,7 +873,7 @@ function showOutput(blob, name, isAudio) {
       await prep;
       const r = await Drive.upload(blob, name);
       up.remove(); driveDone(out, r, name);
-    } catch (e) { up.disabled = false; up.textContent = '☁ 다시 올리기'; driveFail(out, e); }
+    } catch (e) { up.disabled = false; iconLabel(up, 'drive', '다시 올리기'); driveFail(out, e); }
   });
   $('.acts', out).append(up);
 }
@@ -1011,21 +1014,21 @@ function driveError(e) {
   if (m === 'access_denied') return '드라이브 권한을 허용해야 올릴 수 있어요. 다시 로그인할 때 체크 표시를 켜 주세요.';
   if (m === 'GIS_NOT_READY' || m === 'GIS_LOAD') return '구글 로그인을 불러오는 중이에요. 인터넷 연결을 확인하고 잠시 후 다시 눌러 주세요.';
   if (m === 'OFFLINE') return '인터넷에 연결되어 있지 않아요.';
-  if (/admin|policy|org_internal|disallowed/i.test(m)) return '이 구글 계정은 관리자 설정으로 외부 앱 연결이 막혀 있어요. 개인 Gmail 계정으로 로그인하거나 ⬇ 파일 저장을 이용해 주세요.';
+  if (/admin|policy|org_internal|disallowed/i.test(m)) return '이 구글 계정은 관리자 설정으로 외부 앱 연결이 막혀 있어요. 개인 Gmail 계정으로 로그인하거나 ‘파일 저장’을 이용해 주세요.';
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return '구글 드라이브에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.';
   return m;
 }
 function driveDone(out, r, label) {
   const st = $('.status', out); st.className = 'status ok';
-  st.textContent = `☁ 드라이브 “${r.folder}” 폴더에 저장했어요`;
+  st.innerHTML = `${ICON('drive')}드라이브 “${escapeHtml(r.folder)}” 폴더에 저장했어요`;
   const acts = $('.acts', out);
   const a = document.createElement('a'); a.className = 'btn ghost'; a.href = r.url; a.target = '_blank'; a.rel = 'noopener';
-  a.textContent = label === '구글 문서' ? '📄 문서 열기' : '☁ 드라이브에서 보기';
+  if (label === '구글 문서') iconLabel(a, 'docs', '문서 열기'); else iconLabel(a, 'drive', '드라이브에서 보기');
   acts.append(a);
   // 구글 클래스룸 공유: 클래스룸 창에서 수업·게시 형태(공지/과제/자료)를 고름
   const cr = document.createElement('a'); cr.className = 'btn ghost';
   cr.href = 'https://classroom.google.com/share?url=' + encodeURIComponent(r.url) + '&title=' + encodeURIComponent(label === '구글 문서' ? cur.name : label);
-  cr.target = '_blank'; cr.rel = 'noopener'; cr.textContent = '🏫 클래스룸에 공유';
+  cr.target = '_blank'; cr.rel = 'noopener'; iconLabel(cr, 'classroom', '클래스룸에 공유');
   acts.append(cr);
 }
 function driveFail(out, e) {

@@ -57,7 +57,7 @@
   </section>
 
   <button class="card drive-card" id="driveCard">
-    <span class="drive-ico" aria-hidden="true">☁</span>
+    <span class="drive-ico" aria-hidden="true"><span class="ico i-drive" aria-hidden="true"></span></span>
     <span><b>구글 드라이브 연결</b><small id="driveCardStatus">연결하면 저장 창에서 바로 드라이브에 올려요</small></span>
     <span class="chev" aria-hidden="true">›</span>
   </button>
@@ -201,20 +201,20 @@
       <button class="exp" data-exp="srt"><b>SRT 자막</b><span>영상 편집 앱용</span></button>
       <button class="exp" data-exp="txt"><b>TXT 텍스트</b><span>문장만 · 줄바꿈</span></button>
       <button class="exp" data-exp="copy"><b>텍스트 복사</b><span>문서에 붙여넣기</span></button>
-      <button class="exp wide" data-exp="gdoc"><b>☁ 구글 문서로 저장</b><span>받아 적은 텍스트로 드라이브에 Google Docs 문서 만들기</span></button>
+      <button class="exp wide" data-exp="gdoc"><b><span class="ico i-docs" aria-hidden="true"></span>구글 문서로 저장</b><span>받아 적은 텍스트로 드라이브에 Google Docs 문서 만들기</span></button>
     </div>
     <p class="hint" id="textHint" hidden>자막을 저장하려면 먼저 “자막·텍스트 만들기”를 해 주세요.</p>
     <p class="hint">묵음 처리한 문장은 자막·텍스트에서 빠져요. 원본 영상에 자막을 붙이려면 음성을 자르기 전에 자막을 저장하세요.</p>
     <div id="sheetOut"></div>
-    <button class="linkish" id="sheetDrive">☁ 구글 드라이브 연결 설정</button>
+    <button class="linkish" id="sheetDrive"><span class="ico i-drive" aria-hidden="true"></span>구글 드라이브 연결 설정</button>
   </div>
 </div>
 
 <!-- ===================== 구글 드라이브 연결 ===================== -->
 <div id="driveSheet" class="sheet" hidden>
   <div class="sheet-card" role="dialog" aria-labelledby="driveTitle">
-    <div class="row-between"><h2 id="driveTitle">☁ 구글 드라이브 연결</h2><button class="icon-btn" id="driveClose" aria-label="닫기">✕</button></div>
-    <p class="drive-lead">한 번 연결하면 저장 창의 <b>☁ 드라이브</b> 버튼으로 음성·자막·텍스트 파일이 내 구글 드라이브 폴더에 바로 올라가요.</p>
+    <div class="row-between"><h2 id="driveTitle"><span class="ico i-drive" aria-hidden="true"></span>구글 드라이브 연결</h2><button class="icon-btn" id="driveClose" aria-label="닫기">✕</button></div>
+    <p class="drive-lead">한 번 연결하면 저장 창의 <b><span class="ico i-drive" aria-hidden="true"></span>드라이브</b> 버튼으로 음성·자막·텍스트 파일이 내 구글 드라이브 폴더에 바로 올라가요.</p>
 
     <section id="gSection">
       <div id="gOut">
@@ -232,7 +232,7 @@
       <div class="status" id="gStatus"></div>
     </section>
 
-    <p class="hint">드라이브에 올린 뒤 <b>🏫 클래스룸</b> 버튼으로 구글 클래스룸 수업에 바로 게시할 수도 있어요.</p>
+    <p class="hint">드라이브에 올린 뒤 <b><span class="ico i-classroom" aria-hidden="true"></span>클래스룸</b> 버튼으로 구글 클래스룸 수업에 바로 게시할 수도 있어요.</p>
   </div>
 </div>
 
