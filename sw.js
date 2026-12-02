@@ -1,4 +1,4 @@
-const VERSION = 'edulift-voice-v4';
+const VERSION = 'edulift-voice-v5';
 const ASSETS = [
   './', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest', './encoder.js', './lame.min.js', './asr-worker.js', './drive-uploader.gs',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'
@@ -6,7 +6,8 @@ const ASSETS = [
 const SHARE_CACHE = 'shared-files';
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' — 브라우저의 HTTP 캐시(최대 10분)를 건너뛰고 서버에서 새로 받기
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -16,6 +17,14 @@ self.addEventListener('activate', (e) => {
     )).then(() => self.clients.claim())
   );
 });
+
+// 브라우저 메모리 캐시가 예전 파일을 다시 쓰지 않도록 표시
+function noStore(res) {
+  if (!res || res.type === 'opaque') return res;
+  const h = new Headers(res.headers);
+  h.set('Cache-Control', 'no-cache');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -42,15 +51,20 @@ self.addEventListener('fetch', (e) => {
 
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
 
-  // 앱 파일: 캐시 우선, 백그라운드에서 갱신 (음성 인식 엔진 vendor/ 파일은 처음 사용할 때 캐시)
-  e.respondWith(
-    caches.open(VERSION).then(async (cache) => {
-      const cached = await cache.match(e.request, { ignoreSearch: true });
-      const network = fetch(e.request).then((res) => {
-        if (res.ok) cache.put(e.request, res.clone());
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
-  );
+  const cacheFirst = /\/vendor\/|lame\.min\.js$|\.png$/.test(url.pathname);
+
+  e.respondWith(caches.open(VERSION).then(async (cache) => {
+    const cached = await cache.match(e.request, { ignoreSearch: true });
+    // 큰 엔진 파일·아이콘: 캐시 우선 (처음 쓸 때 저장)
+    if (cacheFirst && cached) return cached;
+    // 화면·코드: 인터넷이 되면 항상 최신 버전, 안 되면 저장된 버전
+    const net = fetch(e.request, { cache: 'no-cache' }).then((res) => {
+      if (res.ok) cache.put(e.request, res.clone());
+      return noStore(res);
+    });
+    if (!cached) return net;
+    // 4초 안에 응답이 없으면(느린 인터넷) 저장된 버전으로 먼저 보여 주기
+    const slow = new Promise((r) => setTimeout(() => r(cached), 4000));
+    return Promise.race([net.catch(() => noStore(cached.clone())), slow.then((c) => noStore(c.clone()))]);
+  }));
 });
