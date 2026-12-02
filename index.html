@@ -165,7 +165,8 @@
         </label>
         <label>정확도
           <select id="asrModel">
-            <option value="onnx-community/whisper-large-v3-turbo_timestamped" selected>최고 정확도 (약 1GB · PC 권장)</option>
+            <option value="auto" selected>자동 · 기기에 맞게 (추천)</option>
+            <option value="onnx-community/whisper-large-v3-turbo_timestamped">최고 정확도 (약 1GB · 그래픽 가속 PC)</option>
             <option value="onnx-community/whisper-small_timestamped">정확 (약 250MB)</option>
             <option value="onnx-community/whisper-base_timestamped">보통 (약 80MB)</option>
             <option value="onnx-community/whisper-tiny_timestamped">빠름 (약 40MB)</option>
@@ -178,7 +179,7 @@
         <div class="status" id="asrStatus"></div>
         <button class="btn ghost small" id="asrCancel">취소</button>
       </div>
-      <p class="hint">기본은 가장 정확한 Whisper large-v3-turbo예요. 처음 한 번 모델(약 1GB)을 내려받으니 Wi‑Fi에서 해 주세요. 이후에는 인터넷 없이도 돼요. 그래픽 가속(WebGPU)이 되는 PC에서 가장 빠르고, 휴대폰에서 멈추거나 너무 느리면 ‘정확’을 고르세요.</p>
+      <p class="hint">‘자동’은 그래픽 가속(WebGPU)이 되는 PC에서는 가장 정확한 모델(약 1GB)을, 휴대폰과 그 밖의 기기에서는 ‘정확’ 모델(약 250MB)을 골라요. 1분 음성에 1~3분쯤 걸려요. 처음 한 번 내려받으니 Wi‑Fi에서 해 주세요. 이후에는 인터넷 없이도 돼요.</p>
     </div>
 
     <ol id="segList" class="segs"></ol>

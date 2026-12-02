@@ -707,10 +707,20 @@ $('#redoAsr').addEventListener('click', () => {
 let asrWorker = null, asrRunningFor = null, asrDevice = '';
 $('#asrLang').value = pref('lang') ?? 'korean';
 // 기본은 최고 정확도(large-v3-turbo). 예전 설정(model)은 쓰지 않고 새 키(model2)로 기억
-$('#asrModel').value = pref('model2') || 'onnx-community/whisper-large-v3-turbo_timestamped';
-if (!$('#asrModel').value) $('#asrModel').value = 'onnx-community/whisper-large-v3-turbo_timestamped';
+$('#asrModel').value = pref('model3') || 'auto';
+if (!$('#asrModel').value) $('#asrModel').value = 'auto';
 $('#asrLang').addEventListener('change', (e) => pref('lang', e.target.value));
-$('#asrModel').addEventListener('change', (e) => pref('model2', e.target.value));
+$('#asrModel').addEventListener('change', (e) => pref('model3', e.target.value));
+// '자동': 그래픽 가속이 되는 PC는 최고 정확도(large), 휴대폰·그래픽 가속 없는 기기는 균형형(small), 메모리가 적으면 base
+async function pickModel() {
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let gpu = false;
+  try { if (!mobile && navigator.gpu) gpu = !!(await navigator.gpu.requestAdapter()); } catch (_) {}
+  if (gpu) return { model: 'onnx-community/whisper-large-v3-turbo_timestamped', label: '최고 정확도 · 그래픽 가속' };
+  const mem = navigator.deviceMemory || 8;
+  if (mem < 4) return { model: 'onnx-community/whisper-base_timestamped', label: '보통 · 이 기기에 맞춤' };
+  return { model: 'onnx-community/whisper-small_timestamped', label: mobile ? '정확 · 휴대폰에 맞춤' : '정확 · 그래픽 가속 없음' };
+}
 $('#asrStart').addEventListener('click', startAsr);
 $('#asrCancel').addEventListener('click', () => { cancelAsr(); toast('인식을 취소했어요'); });
 
@@ -729,7 +739,9 @@ function cancelAsr() {
 async function startAsr() {
   if (asrWorker) { toast('다른 파일을 인식하는 중이에요. 끝난 뒤에 해 주세요.'); return; }
   const clip = cur;
-  const lang = $('#asrLang').value, model = $('#asrModel').value;
+  const lang = $('#asrLang').value;
+  let model = $('#asrModel').value, autoLabel = '';
+  if (model === 'auto') { const pk = await pickModel(); model = pk.model; autoLabel = pk.label; }
   asrRunningFor = clip.id;
   asrUI(true, '음성 준비 중…', 0.01);
   let audio16;
@@ -746,7 +758,7 @@ async function startAsr() {
   asrWorker.onmessage = (e) => {
     if (myWorker !== asrWorker) return;
     const m = e.data;
-    if (m.type === 'load') asrUI(true, m.text, m.progress * 0.25);
+    if (m.type === 'load') asrUI(true, (autoLabel ? `[자동: ${autoLabel}] ` : '') + m.text, m.progress * 0.25);
     else if (m.type === 'device') { asrDevice = m.label; }
     else if (m.type === 'segments') {
       if (clip.channels[0].length !== audioLen) return;
