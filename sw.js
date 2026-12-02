@@ -1,4 +1,4 @@
-const VERSION = 'edulift-voice-v7';
+const VERSION = 'edulift-voice-v8';
 const ASSETS = [
   './', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest', './encoder.js', './lame.min.js', './asr-worker.js',
   './icon-192.png', './logo-edulift-black.png', './logo-edulift-white.png', './logo-edulift-tagline-black.png', './logo-edulift-tagline-white.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'

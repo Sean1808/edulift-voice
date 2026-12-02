@@ -1,5 +1,5 @@
 /* 리프트 보이스 (Lift Voice) — 추출 · 텍스트 동기 편집 · 자막 생성 (모든 처리는 기기 안에서)
-   made by EDULIFT (개발자 정성윤) · Copyright © 2026 EDULIFT. All rights reserved. */
+   developed by EDULIFT (개발자 정성윤) · Copyright © 2026 EDULIFT. All rights reserved. */
 (() => {
 'use strict';
 

@@ -5,7 +5,7 @@
 휴대폰 갤러리의 동영상에서 음성을 뽑고, **받아 적은 텍스트를 보면서** 음성을 편집한 뒤 MP3/WAV와 자막(VTT·SRT)·텍스트(TXT)로 저장하는 설치형 웹앱(PWA)입니다.
 
 - 주소: https://sean1808.github.io/edulift-voice/
-- 사용 안내서(인쇄용 A4): [docs/리프트보이스_사용안내.pdf](docs/리프트보이스_사용안내.pdf) · QR 코드: [docs/리프트보이스_QR.png](docs/리프트보이스_QR.png)
+- 사용 안내서(인쇄용 A4 양면 2쪽): [docs/리프트보이스_사용안내.pdf](docs/리프트보이스_사용안내.pdf) · QR 코드: [docs/리프트보이스_QR.png](docs/리프트보이스_QR.png)
 - 영상·음성은 업로드되지 않습니다. 음성 인식 모델(Whisper)만 처음 한 번 Hugging Face에서 내려받아 휴대폰에 보관합니다.
 
 ## 왜 만들었나
@@ -62,4 +62,4 @@
 | `sw.js`, `manifest.webmanifest` | 오프라인 캐시, 갤러리 공유 받기, 앱 설치 정보 |
 
 ---
-made by **EDULIFT** (개발자 정성윤) · Copyright © 2026 EDULIFT. All rights reserved.
+developed by **EDULIFT** (개발자 정성윤) · Copyright © 2026 EDULIFT. All rights reserved.
