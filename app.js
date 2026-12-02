@@ -812,7 +812,9 @@ function showOutput(blob, name, isAudio) {
   const asText = !isAudio && !canFile && !!navigator.share;
   let textCache = '';
   if (!isAudio) blob.text().then((t) => { textCache = t; });
-  if (canFile || asText) {
+  // PC(윈도우·맥)의 공유 창은 보낼 곳이 적어 헷갈리므로 휴대폰·태블릿에서만 표시
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (isMobile && (canFile || asText)) {
     const s = document.createElement('button'); s.className = 'btn ghost'; s.textContent = canFile ? '📤 공유/저장' : '📤 글로 공유';
     s.addEventListener('click', async () => {
       try {
