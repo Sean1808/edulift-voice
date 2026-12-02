@@ -197,6 +197,11 @@ kbd { display: inline-block; font: 600 11.5px ui-monospace, Menlo, Consolas, mon
 .field span { font-weight: 400; color: var(--muted); font-size: 12px; }
 .field input { font: inherit; font-weight: 400; font-size: 14px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; }
 .field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field textarea { font: inherit; font-weight: 400; font-size: 14px; line-height: 1.5; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; resize: vertical; min-height: 140px; }
+.field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 0 0 12px; }
+.chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+#impBtn { margin-top: 8px; }
 .acts2 { display: flex; gap: 8px; margin-bottom: 8px; }
 .acts2 .btn:first-child { flex: 1; }
 .drive-guide { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.7; }

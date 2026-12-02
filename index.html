@@ -150,6 +150,7 @@
         <button class="chip" id="extendBtn" aria-pressed="false">이어서 선택</button>
         <button class="chip" id="gapBtn">공백 줄이기</button>
         <button class="chip" id="redoAsr">다시 인식</button>
+        <button class="chip" id="impBtn2">텍스트 불러오기</button>
       </div>
     </div>
 
@@ -174,6 +175,7 @@
         </label>
       </div>
       <button class="btn primary block" id="asrStart">📝 자막·텍스트 만들기</button>
+      <button class="btn ghost block" id="impBtn">📄 다른 앱에서 받아 적은 텍스트 불러오기</button>
       <div id="asrProg" hidden>
         <div class="bar"><i></i></div>
         <div class="status" id="asrStatus"></div>
@@ -259,6 +261,25 @@
     <div class="status" id="trStatus"></div>
     <div class="acts2" id="trOut"></div>
     <p class="hint">음성(MP3)과 정보 파일(JSON: 학생·과제·촬영 일시·길이·원본 확인값·편집 이력) 2개가 올라가요. 구글 로그인이 필요해요.</p>
+  </div>
+</div>
+
+<!-- ===================== 다른 앱 텍스트 불러오기 ===================== -->
+<div id="impSheet" class="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-labelledby="impTitle">
+    <div class="row-between"><h2 id="impTitle">📄 텍스트 불러오기</h2><button class="icon-btn" id="impClose" aria-label="닫기">✕</button></div>
+    <p class="drive-lead">클로바노트, 갤럭시 녹음 앱 ‘텍스트 변환’ 등에서 받아 적은 내용을 이 음성에 붙여요. 붙인 뒤에는 직접 받아 적은 것처럼 <b>문장을 보며 편집</b>하고 자막으로 저장할 수 있어요.</p>
+    <div class="field">파일에서 <span>(자막 SRT · VTT, 텍스트 TXT)</span>
+      <button class="btn ghost block" id="impPick" type="button">📂 파일 고르기</button>
+      <input type="file" id="impFile" accept=".srt,.vtt,.txt,text/plain,text/vtt,application/x-subrip">
+    </div>
+    <label class="field">또는 붙여넣기 <span>(앱에서 ‘복사’한 내용을 그대로)</span>
+      <textarea id="impText" rows="8" placeholder="예)&#10;참석자 1 00:00&#10;안녕하세요. 오늘은 제 탐구 주제를 소개하겠습니다.&#10;참석자 2 00:12&#10;어떤 계기로 그 주제를 골랐나요?"></textarea>
+    </label>
+    <label class="chk"><input type="checkbox" id="impSpk" checked> 말한 사람(참석자·화자) 이름을 문장 앞에 붙이기</label>
+    <div class="status" id="impStatus"></div>
+    <button class="btn primary block" id="impApply">이 음성에 붙이기</button>
+    <p class="hint">시간이 적힌 내용(자막 파일, ‘00:12’ 같은 시각이 있는 대화록)은 그 시각에 맞춰 붙여요. 시간이 없는 글은 말소리가 나는 구간에 맞춰 <b>대략</b> 나눠 붙이니, 문장을 눌러 들어 보며 확인해 주세요. 내용은 이 기기 안에서만 처리돼요.</p>
   </div>
 </div>
 

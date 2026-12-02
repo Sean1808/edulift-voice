@@ -315,7 +315,7 @@ function closeEditor() {
   renderLibrary();
 }
 $('#edBack').addEventListener('click', () => history.back());
-window.addEventListener('popstate', () => { if (!$('#driveSheet').hidden) { $('#driveSheet').hidden = true; return; } if (!$('#traceSheet').hidden) { $('#traceSheet').hidden = true; return; } if (!$('#sheet').hidden) { closeSheet(); return; } if (!$('#editor').hidden) closeEditor(); });
+window.addEventListener('popstate', () => { if (!$('#impSheet').hidden) { $('#impSheet').hidden = true; return; } if (!$('#driveSheet').hidden) { $('#driveSheet').hidden = true; return; } if (!$('#traceSheet').hidden) { $('#traceSheet').hidden = true; return; } if (!$('#sheet').hidden) { closeSheet(); return; } if (!$('#editor').hidden) closeEditor(); });
 $('#edTitle').addEventListener('click', () => {
   const n = prompt('파일 이름', cur.name); if (n && n.trim()) { cur.name = n.trim(); $('#edTitle').textContent = cur.name; persistSoon(cur); }
 });
@@ -526,6 +526,7 @@ function logEdit(op, range, n) {
 function snapshot() {
   undoStack.push({ channels: cur.channels, segments: cur.segments && cur.segments.map((s) => ({ ...s })), editLog: (cur.editLog || []).slice() });
   if (undoStack.length > 20) undoStack.shift();
+  $('#edUndo').disabled = false;
 }
 $('#edUndo').addEventListener('click', () => {
   const u = undoStack.pop(); if (!u) return;
@@ -723,6 +724,179 @@ async function pickModel() {
 }
 $('#asrStart').addEventListener('click', startAsr);
 $('#asrCancel').addEventListener('click', () => { cancelAsr(); toast('인식을 취소했어요'); });
+
+/* ---------- 다른 앱(클로바노트·갤럭시 녹음 등)에서 받아 적은 텍스트 불러오기 ---------- */
+const Imp = (() => {
+  // "00:12", "1:02:03", "00:00:12,345", "00:00:12.345" → 초
+  const TS = /(\d{1,2}:)?\d{1,2}:\d{2}([.,]\d{1,3})?/;
+  function secs(t) {
+    const [hms, frac] = t.replace(',', '.').split('.');
+    const p = hms.split(':').map(Number);
+    let v = p.reduce((a, b) => a * 60 + b, 0);
+    if (frac) v += Number('0.' + frac);
+    return v;
+  }
+  // 자막(SRT/VTT): 시작 --> 끝
+  function parseCues(txt) {
+    const out = [];
+    const re = /((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[.,]\d{1,3})[^\n]*\n([\s\S]*?)(?=\n\s*\n|$)/g;
+    let m;
+    while ((m = re.exec(txt))) {
+      const text = m[3].split('\n').map((l) => l.trim()).filter((l) => l && !/^\d+$/.test(l)).join(' ')
+        .replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+      if (text) out.push({ start: secs(m[1]), end: secs(m[2]), text });
+    }
+    return out;
+  }
+  // 대화록: "참석자 1 00:12" / "00:12 화자 1" / "[00:12] 이름:" 같은 줄이 새 덩어리의 시작
+  function parseBlocks(txt) {
+    const T = TS.source;
+    const head = new RegExp('^(?:([^\\[\\]:：]{1,16}?)\\s+)?[\\[(]?(' + T + ')[\\])]?(?:\\s+([^\\[\\]:：]{1,16}?))?\\s*[:：]?$');   // "참석자 1 00:12", "00:12 화자 1"
+    const lead = new RegExp('^[\\[(]?(' + T + ')[\\])]?\\s+(?:([^\\s:：]{1,12})\\s*[:：]\\s*)?(.+)$');                         // "[00:12] 이름: 내용", "00:12 내용"
+    const blocks = [];
+    for (const raw of txt.split(/\r?\n/)) {
+      const line = raw.trim(); if (!line) continue;
+      const dateLine = /\d{4}[.\-/년]\s?\d{1,2}|오전|오후|\b[AP]M\b/i.test(line);   // 클로바노트 머리의 날짜·시각 줄
+      let m = dateLine ? null : line.match(head);
+      if (m) { blocks.push({ t: secs(m[2]), spk: ((m[1] || '') + (m[5] || '')).replace(/[-–·|]+$/, '').trim(), lines: [] }); continue; }
+      m = line.match(lead);
+      if (m) { blocks.push({ t: secs(m[1]), spk: (m[4] || '').trim(), lines: [m[5]] }); continue; }
+      if (blocks.length) blocks[blocks.length - 1].lines.push(line);
+      else blocks.push({ t: null, spk: '', lines: [line] });
+    }
+    return blocks;
+  }
+  // 문장으로 나누기 (너무 길면 쉼표에서 한 번 더)
+  function sentences(text) {
+    const parts = text.replace(/\s+/g, ' ').match(/[^.?!。？！]+[.?!。？！]+["'”’)]*|[^.?!。？！]+$/g) || [];
+    const out = [];
+    for (let p of parts) {
+      p = p.trim(); if (!p) continue;
+      while (p.length > 90) {
+        const cut = p.lastIndexOf(',', 80) > 25 ? p.lastIndexOf(',', 80) + 1 : p.lastIndexOf(' ', 80) > 25 ? p.lastIndexOf(' ', 80) : 80;
+        out.push(p.slice(0, cut).trim()); p = p.slice(cut).trim();
+      }
+      if (p) out.push(p);
+    }
+    return out;
+  }
+  // 말소리 구간 찾기(20ms 단위 에너지) → 글자 수 비율로 시간 나누기
+  function voiced(clip) {
+    const sr = clip.sampleRate, ch = clip.channels, hop = Math.round(sr * 0.02), n = Math.floor(ch[0].length / hop);
+    const e = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (const c of ch) for (let k = i * hop, z = k + hop; k < z; k += 2) s += c[k] * c[k];
+      e[i] = Math.sqrt(s / (hop / 2) / ch.length);
+    }
+    const sorted = Array.from(e).sort((a, b) => a - b);
+    const floor = sorted[Math.floor(n * 0.1)] || 0, peak = sorted[Math.floor(n * 0.95)] || 0;
+    const th = Math.max(floor * 3, floor + (peak - floor) * 0.12, 0.003);
+    const v = new Uint8Array(n);
+    for (let i = 0; i < n; i++) v[i] = e[i] > th ? 1 : 0;
+    // 0.25초 안쪽 끊김은 이어 붙이기
+    for (let i = 0, last = -1; i < n; i++) if (v[i]) { if (last >= 0 && i - last <= 12) v.fill(1, last, i); last = i; }
+    return { v, hop: 0.02 };
+  }
+  function spread(sents, t0, t1, vo) {
+    if (!sents.length) return [];
+    const a = Math.max(0, Math.floor(t0 / vo.hop)), b = Math.min(vo.v.length, Math.ceil(t1 / vo.hop));
+    const idx = [];
+    for (let i = a; i < b; i++) if (vo.v[i]) idx.push(i);
+    const w = sents.map((s) => Math.max(2, s.replace(/\s/g, '').length)), tot = w.reduce((x, y) => x + y, 0);
+    const out = [];
+    let acc = 0;
+    sents.forEach((text, k) => {
+      const f0 = acc / tot, f1 = (acc + w[k]) / tot; acc += w[k];
+      let s, e;
+      if (idx.length >= 5) {
+        s = idx[Math.min(idx.length - 1, Math.floor(f0 * idx.length))] * vo.hop;
+        e = (idx[Math.min(idx.length - 1, Math.max(0, Math.ceil(f1 * idx.length) - 1))] + 1) * vo.hop;
+      } else { s = t0 + (t1 - t0) * f0; e = t0 + (t1 - t0) * f1; }
+      out.push({ start: s, end: Math.max(e, s + 0.3), text });
+    });
+    for (let i = 0; i < out.length - 1; i++) if (out[i].end > out[i + 1].start) out[i].end = out[i + 1].start;
+    return out;
+  }
+  // 전체: 글 → 문장(시작·끝·내용)
+  function build(txt, clip, withSpk) {
+    const d = duration(clip);
+    txt = txt.replace(/^﻿/, '');
+    let segs, timed = true, kind;
+    const cues = parseCues(txt);
+    let lastT = 0;
+    if (cues.length) { segs = cues; kind = '자막'; lastT = Math.max(...cues.map((c) => c.start)); }
+    else {
+      const blocks = parseBlocks(txt);
+      const vo = voiced(clip);
+      const tb = blocks.filter((b) => b.t != null);
+      if (tb.length) lastT = Math.max(...tb.map((b) => b.t));
+      const spks = new Set(tb.map((b) => b.spk).filter(Boolean));
+      if (tb.length) {
+        kind = '대화록';
+        // 시각 없는 앞부분(제목·날짜 줄)은 버림
+        const bl = blocks.filter((b) => b.t != null && b.lines.length);
+        segs = [];
+        bl.forEach((b, i) => {
+          const t1 = i + 1 < bl.length ? bl[i + 1].t : d;
+          const pre = withSpk && spks.size > 1 && b.spk ? `[${b.spk}] ` : '';
+          const ss = spread(sentences(b.lines.join(' ')), Math.min(b.t, d), Math.min(Math.max(t1, b.t + 0.5), d), vo);
+          if (ss.length && pre) ss[0].text = pre + ss[0].text;
+          segs.push(...ss);
+        });
+      } else {
+        kind = '글'; timed = false;
+        const text = blocks.map((b) => b.lines.join(' ')).join(' ');
+        segs = spread(sentences(text), 0, d, vo);
+      }
+    }
+    const over = segs.filter((s) => s.start >= d - 0.1).length;      // 음성보다 뒤의 시각 → 버려질 문장
+    segs = segs.filter((s) => s.start < d - 0.1)
+      .map((s) => ({ id: uid(), start: s.start, end: Math.min(Math.max(s.end, s.start + 0.1), d), text: s.text }))
+      .filter((s) => s.end - s.start >= 0.08 && s.text.trim());
+    segs.sort((x, y) => x.start - y.start);
+    return { segs, timed, kind, over, lastT };
+  }
+  return { build, parseCues, parseBlocks, sentences };
+})();
+window.__imp = Imp;
+
+function openImport() {
+  if (asrRunningFor) { toast('받아쓰기가 끝난 뒤에 해 주세요'); return; }
+  $('#impFile').value = ''; $('#impText').value = ''; $('#impStatus').textContent = ''; $('#impStatus').className = 'status';
+  $('#impSpk').checked = pref('impSpk') !== '0';
+  $('#impSheet').hidden = false;
+  history.pushState({ imp: true }, '');
+}
+$('#impBtn').addEventListener('click', openImport);
+$('#impBtn2').addEventListener('click', openImport);
+$('#impClose').addEventListener('click', () => history.back());
+$('#impSheet').addEventListener('click', (e) => { if (e.target.id === 'impSheet') history.back(); });
+$('#impPick').addEventListener('click', () => $('#impFile').click());
+$('#impSpk').addEventListener('change', (e) => pref('impSpk', e.target.checked ? '1' : '0'));
+$('#impFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { toast('텍스트 파일이 너무 커요(5MB 이하)'); return; }
+  const buf = await f.arrayBuffer();
+  let t = new TextDecoder('utf-8').decode(buf);
+  if (t.includes('�')) { try { t = new TextDecoder('euc-kr').decode(buf); } catch (_) {} }   // 옛 한글 인코딩 파일
+  $('#impText').value = t;
+  $('#impStatus').textContent = `${f.name} 을(를) 읽었어요. 내용을 확인하고 ‘이 음성에 붙이기’를 누르세요.`;
+});
+$('#impApply').addEventListener('click', () => {
+  const txt = $('#impText').value.trim(), st = $('#impStatus');
+  if (!txt) { st.textContent = '파일을 고르거나 내용을 붙여 넣어 주세요.'; st.className = 'status err'; return; }
+  const r = Imp.build(txt, cur, $('#impSpk').checked);
+  if (!r.segs.length) { st.textContent = '붙일 문장을 찾지 못했어요. 내용을 확인해 주세요.'; st.className = 'status err'; return; }
+  if (r.over && !confirm(`불러온 내용의 시각(마지막 ${fmtShort(r.lastT)})이 이 음성(${fmtShort(duration(cur))})보다 길어요. 다른 녹음이거나 음성을 잘라 냈을 수 있어요.\n\n그래도 붙일까요? 음성 끝을 넘는 문장 ${r.over}개는 빠져요.`)) return;
+  if (cur.segments && cur.segments.length && !confirm('지금 있는 텍스트를 불러온 내용으로 바꿀까요? (되돌리기로 돌아올 수 있어요)')) return;
+  stop(); snapshot();
+  cur.segments = r.segs; persistSoon(cur);
+  history.back();
+  renderTranscript(); markRows(); draw(); renderLibrary();
+  const warn = r.over ? ` (음성 끝을 넘는 문장 ${r.over}개는 뺐어요)` : '';
+  toast(r.timed ? `${r.kind}에서 문장 ${r.segs.length}개를 시각에 맞춰 붙였어요${warn}` : `문장 ${r.segs.length}개를 말소리에 맞춰 대략 나눠 붙였어요. 들어 보며 확인해 주세요`);
+});
 
 function asrUI(on, text, p) {
   $('#asrProg').hidden = !on; $('#asrStart').hidden = on;
@@ -1278,7 +1452,7 @@ document.addEventListener('keydown', (e) => {
   const typing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === 'Escape') {
-    if (!$('#driveSheet').hidden || !$('#traceSheet').hidden || !$('#sheet').hidden) { history.back(); return; }
+    if (!$('#impSheet').hidden || !$('#driveSheet').hidden || !$('#traceSheet').hidden || !$('#sheet').hidden) { history.back(); return; }
     if (typing) { t.blur(); return; }
     if (sel) { sel = null; updateSelUI(); draw(); }
     return;
