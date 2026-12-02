@@ -801,11 +801,28 @@ function showOutput(blob, name, isAudio) {
   const a = document.createElement('a');
   a.className = 'btn primary'; a.href = url; a.download = name; a.textContent = '⬇ 파일 저장';
   $('.acts', out).append(a);
-  const file = new File([blob], name, { type: blob.type });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    const s = document.createElement('button'); s.className = 'btn ghost'; s.textContent = '📤 공유/저장';
+  // 공유: 휴대폰 공유 창 (카톡·파일에 저장·드라이브 앱 등)
+  const type = (blob.type || 'application/octet-stream').split(';')[0];
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const file = new File([blob], name, { type });
+  // 크롬은 정해진 확장자만 파일 공유를 허용 → 자막(vtt·srt)은 글자로 공유
+  const SHAREABLE = ['mp3', 'wav', 'm4a', 'ogg', 'oga', 'opus', 'flac', 'weba', 'txt', 'text', 'csv'];
+  let canFile = false;
+  try { canFile = SHAREABLE.includes(ext) && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (_) {}
+  const asText = !isAudio && !canFile && !!navigator.share;
+  let textCache = '';
+  if (!isAudio) blob.text().then((t) => { textCache = t; });
+  if (canFile || asText) {
+    const s = document.createElement('button'); s.className = 'btn ghost'; s.textContent = canFile ? '📤 공유/저장' : '📤 글로 공유';
     s.addEventListener('click', async () => {
-      try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요'); }
+      try {
+        if (canFile) await navigator.share({ files: [file] });
+        else await navigator.share({ title: name, text: textCache });
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+        console.warn('share', e);
+        toast(`공유하지 못했어요 (${e.name || '오류'}). ⬇ 파일 저장을 이용해 주세요.`);
+      }
     });
     $('.acts', out).append(s);
   }
