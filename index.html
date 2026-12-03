@@ -34,9 +34,14 @@
     <label class="pick" for="file">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></svg>
       <span class="only-touch">갤러리에서 동영상 선택</span><span class="only-pc">동영상 파일 선택 또는 여기로 끌어다 놓기</span>
-      <small>여러 개를 한 번에 골라도 돼요 · 음성 파일도 가능</small>
+      <small>동영상만 보여요 · 여러 개를 한 번에 골라도 돼요</small>
     </label>
-    <input id="file" type="file" accept="video/*,audio/*" multiple>
+    <input id="file" type="file" accept="video/*" multiple>
+    <input id="fileAudio" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.amr,.3gp" multiple>
+    <div class="pick-more">
+      <label class="btn ghost" for="fileAudio">🎵 음성 파일</label>
+      <button class="btn ghost" id="pickDrive" type="button"><span class="ico i-drive" aria-hidden="true"></span>드라이브에서</button>
+    </div>
     <label class="check"><input type="checkbox" id="optMono" checked> 모노로 추출 (음성 녹음에 적합, 용량 절반)</label>
   </section>
 

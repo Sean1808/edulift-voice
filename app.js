@@ -145,6 +145,7 @@ optMono.checked = pref('mono') !== '0';
 optMono.addEventListener('change', () => pref('mono', optMono.checked ? '1' : '0'));
 
 $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+$('#fileAudio').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
 
 const jobs = []; let jobBusy = false;
 function addFiles(files) {
@@ -153,6 +154,7 @@ function addFiles(files) {
     el.className = 'clip job';
     el.innerHTML = `<span></span><div><div class="name"></div><div class="bar"><i></i></div><div class="status">대기 중…</div></div>`;
     $('.name', el).textContent = f.name || '동영상';
+    if (f.load) $('.status', el).textContent = '드라이브에서 받기 대기 중…';
     library.prepend(el);
     jobs.push({ file: f, el, mono: optMono.checked });
   }
@@ -165,6 +167,10 @@ async function runJobs() {
     const j = jobs.shift();
     const st = $('.status', j.el), bar = $('.bar i', j.el);
     try {
+      if (j.file.load) {                                   // 구글 드라이브에서 고른 파일
+        st.textContent = '드라이브에서 받는 중…'; bar.style.width = '5%';
+        j.file = await j.file.load((p) => { st.textContent = `드라이브에서 받는 중… ${Math.round(p * 100)}%`; bar.style.width = (5 + p * 15) + '%'; });
+      }
       st.textContent = '영상 읽는 중…'; bar.style.width = '20%';
       const data = await j.file.arrayBuffer();
       st.textContent = '소리 분리 중…'; bar.style.width = '55%';
@@ -1176,6 +1182,42 @@ const GDrive = {
     }
     return { url: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`, folder: fo.name, folderUrl: fo.url };
   },
+  // 드라이브에서 동영상·음성 고르기 (고른 파일만 이 앱이 읽을 수 있음: drive.file)
+  async pickMedia() {
+    const t = await this.getToken();
+    await loadScript('https://apis.google.com/js/api.js');
+    await new Promise((r) => gapi.load('picker', r));
+    const MT = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/3gpp', 'video/x-msvideo', 'video/x-m4v', 'video/mpeg',
+      'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/x-flac', 'audio/amr', 'audio/3gpp'].join(',');
+    return new Promise((res) => {
+      const mine = new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes(MT).setIncludeFolders(true).setOwnedByMe(true).setLabel('내 드라이브');
+      const shared = new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes(MT).setOwnedByMe(false).setLabel('공유 문서함');
+      const recent = new google.picker.DocsView(google.picker.ViewId.RECENTLY_PICKED).setLabel('최근 고른 파일');
+      new google.picker.PickerBuilder()
+        .addView(mine).addView(shared).addView(recent)
+        .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+        .setOAuthToken(t).setDeveloperKey(CFG.googleApiKey).setAppId(CFG.googleAppId)
+        .setLocale('ko').setTitle('동영상이나 음성 파일을 고르세요 (여러 개 가능)')
+        .setCallback((d) => {
+          if (d.action === google.picker.Action.PICKED) res(d.docs.map((f) => ({ id: f.id, name: f.name, type: f.mimeType, size: Number(f.sizeBytes) || 0, time: f.lastEditedUtc || null })));
+          else if (d.action === google.picker.Action.CANCEL) res([]);
+        }).build().setVisible(true);
+    });
+  },
+  // 파일 내려받기 (진행률 표시)
+  async download(f, onProgress) {
+    const res = await this.api(`drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`);
+    const total = Number(res.headers.get('content-length')) || f.size || 0;
+    const rd = res.body && res.body.getReader ? res.body.getReader() : null;
+    let blob;
+    if (!rd) blob = await res.blob();
+    else {
+      const parts = []; let got = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (total && onProgress) onProgress(Math.min(1, got / total)); }
+      blob = new Blob(parts);
+    }
+    return new File([blob], f.name, { type: f.type || res.headers.get('content-type') || '', lastModified: f.time || Date.now() });
+  },
   async pickFolder() {
     const t = await this.getToken();
     await loadScript('https://apis.google.com/js/api.js');
@@ -1284,6 +1326,19 @@ $('#gPick').addEventListener('click', async () => {
   updateDriveCard();
 });
 GDrive.init();
+$('#pickDrive').hidden = !GDrive.enabled;
+$('#pickDrive').addEventListener('click', async () => {
+  const pr = GDrive.pickMedia();                      // 클릭 직후 로그인 창을 띄워야 막히지 않음
+  try {
+    const docs = await pr;
+    if (!docs.length) return;
+    if (!GDrive.email) GDrive.signIn().then(updateDriveCard).catch(() => {});
+    const big = docs.filter((d) => d.size > 1.5 * 1024 ** 3);
+    if (big.length && !confirm(`${big.map((d) => d.name).join(', ')}\n\n1.5GB가 넘는 큰 파일이 있어요. 내려받는 데 오래 걸리고 휴대폰에서는 멈출 수 있어요. 계속할까요?`)) return;
+    addFiles(docs.map((d) => ({ name: d.name, load: (p) => GDrive.download(d, p) })));
+    toast(`드라이브에서 ${docs.length}개를 가져오고 있어요`);
+  } catch (e) { toast(driveError(e)); }
+});
 $('#driveCard').addEventListener('click', () => openDriveSettings());
 $('#sheetDrive').addEventListener('click', () => openDriveSettings());
 $('#driveClose').addEventListener('click', () => history.back());
