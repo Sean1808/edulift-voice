@@ -1,7 +1,7 @@
-const VERSION = 'edulift-voice-v17';
+const VERSION = 'edulift-voice-v18';
 const ASSETS = [
   './', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest', './encoder.js', './lame.min.js', './asr-worker.js',
-  './icon-192.png', './icons/drive.png', './icons/classroom.png', './icons/docs.png', './icons/share.png', './icons/save.png', './icons/save-white.png', './icons/trace.png', './logo-edulift-black.png', './logo-edulift-white.png', './logo-edulift-tagline-black.png', './logo-edulift-tagline-white.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'
+  './icon-192.png', './icons/drive.png', './icons/classroom.png', './icons/docs.png', './icons/share.png', './icons/save.png', './icons/save-white.png', './icons/trace.png', './logo-edulift-black.png', './logo-edulift-white.png', './logo-edulift-tagline-black.png', './logo-edulift-tagline-white.png', './badge-google-cloud-partner.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'
 ];
 const SHARE_CACHE = 'shared-files';
 
