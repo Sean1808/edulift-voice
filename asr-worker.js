@@ -65,6 +65,10 @@ self.onmessage = async (e) => {
   const { audio, lang, model } = e.data;
   try {
     const files = {};
+    // 기기에 이미 저장된 모델 파일 목록 (저장본을 읽을 때 '내려받는 중'으로 잘못 보이지 않게)
+    let saved = new Set();
+    try { if (env.useBrowserCache) saved = new Set((await (await caches.open('transformers-cache')).keys()).map((r) => r.url)); } catch (_) {}
+    const isSaved = (p) => [...saved].some((u) => u.includes('/' + p.name + '/') && u.endsWith('/' + p.file));
     let asr = null, used = null, lastErr = null;
     for (const plan of await plans(model)) {
       try {
@@ -74,10 +78,14 @@ self.onmessage = async (e) => {
       device: plan.device,
       progress_callback: (p) => {
         if (p.status === 'progress' && p.total) {
-          files[p.file] = { loaded: p.loaded, total: p.total };
-          const all = Object.values(files);
+          if (!files[p.file]) files[p.file] = { saved: isSaved(p) };
+          Object.assign(files[p.file], { loaded: p.loaded, total: p.total });
+          const all = Object.values(files), net = all.filter((f) => !f.saved);
           const loaded = all.reduce((s, f) => s + f.loaded, 0), total = all.reduce((s, f) => s + f.total, 0);
-          self.postMessage({ type: 'load', progress: loaded / total, text: `인식 모델 내려받는 중… ${(loaded / 1048576).toFixed(0)} / ${(total / 1048576).toFixed(0)}MB` });
+          const text = net.length
+            ? `인식 모델 내려받는 중… ${(net.reduce((s, f) => s + f.loaded, 0) / 1048576).toFixed(0)} / ${(net.reduce((s, f) => s + f.total, 0) / 1048576).toFixed(0)}MB (처음 한 번만)`
+            : "기기에 저장된 모델 불러오는 중… (내려받기 없음)";
+          self.postMessage({ type: 'load', progress: loaded / total, text });
         } else if (p.status === 'ready') {
           self.postMessage({ type: 'load', progress: 1, text: `인식 모델 준비 완료 (${plan.label})` });
         }
