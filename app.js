@@ -66,7 +66,117 @@ const saveTimers = {};
 function persistSoon(clip) { clearTimeout(saveTimers[clip.id]); saveTimers[clip.id] = setTimeout(() => persist(clip), 600); }
 
 /* ============================== 오디오 처리 ============================== */
-function decode(buf) {
+/* MP4·MOV 안의 AAC 음성 트랙만 꺼내 ADTS로 다시 묶기
+   (아이폰 '공간 음향' 등 브라우저가 못 읽는 트랙이 함께 들어 있을 때 대비) */
+const Mp4Aac = (() => {
+  const fourcc = (v, o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  function boxes(v, start, end) {
+    const out = [];
+    for (let o = start; o + 8 <= end;) {
+      let size = v.getUint32(o), hdr = 8;
+      const type = fourcc(v, o + 4);
+      if (size === 1) { size = Number(v.getBigUint64(o + 8)); hdr = 16; }
+      else if (size === 0) size = end - o;
+      if (size < hdr || o + size > end) break;
+      out.push({ type, start: o, body: o + hdr, end: o + size });
+      o += size;
+    }
+    return out;
+  }
+  const child = (v, b, t) => boxes(v, b.body, b.end).find((x) => x.type === t);
+  function asc(bytes) {                                    // AudioSpecificConfig
+    let bit = 0;
+    const rd = (n) => { let x = 0; for (let i = 0; i < n; i++, bit++) x = (x << 1) | ((bytes[bit >> 3] >> (7 - (bit & 7))) & 1); return x; };
+    let aot = rd(5); if (aot === 31) aot = 32 + rd(6);
+    let sfi = rd(4), freq = 0; if (sfi === 15) freq = rd(24);
+    const ch = rd(4);
+    const F = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    if (sfi === 15) { sfi = F.reduce((bi, f, i) => (Math.abs(f - freq) < Math.abs(F[bi] - freq) ? i : bi), 0); }
+    return { aot, sfi, ch };
+  }
+  function esdsConfig(v, from, to) {                     // stsd 항목 안 어딘가의 esds → 디코더 설정
+    for (let o = from; o + 8 < to; o++) {
+      if (fourcc(v, o) !== 'esds') continue;
+      const end = Math.min(to, o - 4 + v.getUint32(o - 4));
+      for (let p = o + 8; p < end - 2; p++) {
+        if (v.getUint8(p) !== 0x05) continue;                // DecoderSpecificInfo
+        let q = p + 1, len = 0, k = 0, b;
+        do { b = v.getUint8(q++); len = (len << 7) | (b & 0x7f); } while ((b & 0x80) && ++k < 4);
+        if (len >= 2 && len <= 64 && q + len <= end) return asc(new Uint8Array(v.buffer, v.byteOffset + q, len));
+      }
+    }
+    return null;
+  }
+  function tracks(buf) {
+    const v = new DataView(buf);
+    const moov = boxes(v, 0, v.byteLength).find((b) => b.type === 'moov');
+    if (!moov) return [];
+    const list = [];
+    for (const trak of boxes(v, moov.body, moov.end).filter((b) => b.type === 'trak')) {
+      const mdia = child(v, trak, 'mdia'); if (!mdia) continue;
+      const hdlr = child(v, mdia, 'hdlr'); if (!hdlr || fourcc(v, hdlr.body + 8) !== 'soun') continue;
+      const stbl = (() => { const minf = child(v, mdia, 'minf'); return minf && child(v, minf, 'stbl'); })(); if (!stbl) continue;
+      const stsd = child(v, stbl, 'stsd'); if (!stsd) continue;
+      const entry = boxes(v, stsd.body + 8, stsd.end)[0]; if (!entry) continue;
+      list.push({ v, stbl, codec: entry.type, entry });
+    }
+    return list;
+  }
+  function toAdts(t) {
+    const { v, stbl } = t;
+    const cfg = esdsConfig(v, t.entry.body, t.entry.end);
+    if (!cfg || cfg.aot < 1 || cfg.aot > 4 && cfg.aot !== 5 && cfg.aot !== 29) return null;
+    const stsz = child(v, stbl, 'stsz'), stsc = child(v, stbl, 'stsc'), stco = child(v, stbl, 'stco') || child(v, stbl, 'co64');
+    if (!stsz || !stsc || !stco) return null;
+    const fixed = v.getUint32(stsz.body + 4), n = v.getUint32(stsz.body + 8);
+    const sizes = new Uint32Array(n);
+    for (let i = 0; i < n; i++) sizes[i] = fixed || v.getUint32(stsz.body + 12 + i * 4);
+    const big = stco.type === 'co64', nc = v.getUint32(stco.body + 4);
+    const chunkOff = (i) => (big ? Number(v.getBigUint64(stco.body + 8 + i * 8)) : v.getUint32(stco.body + 8 + i * 4));
+    const ne = v.getUint32(stsc.body + 4), runs = [];
+    for (let i = 0; i < ne; i++) runs.push([v.getUint32(stsc.body + 8 + i * 12) - 1, v.getUint32(stsc.body + 12 + i * 12)]);
+    const prof = (cfg.aot === 5 || cfg.aot === 29 ? 2 : cfg.aot) - 1;           // HE-AAC는 기본(LC) 계층으로
+    const out = new Uint8Array(sizes.reduce((s, x) => s + x + 7, 0));
+    let w = 0, s = 0;
+    for (let c = 0; c < nc && s < n; c++) {
+      let per = 0; for (const [first, cnt] of runs) if (first <= c) per = cnt;
+      let off = chunkOff(c);
+      for (let k = 0; k < per && s < n; k++, s++) {
+        const len = sizes[s] + 7;
+        if (off + sizes[s] > v.byteLength) return null;
+        out[w] = 0xFF; out[w + 1] = 0xF1;
+        out[w + 2] = (prof << 6) | (cfg.sfi << 2) | ((cfg.ch >> 2) & 1);
+        out[w + 3] = ((cfg.ch & 3) << 6) | (len >> 11);
+        out[w + 4] = (len >> 3) & 0xFF; out[w + 5] = ((len & 7) << 5) | 0x1F; out[w + 6] = 0xFC;
+        out.set(new Uint8Array(v.buffer, off, sizes[s]), w + 7);
+        w += len; off += sizes[s];
+      }
+    }
+    return out.buffer.slice(0, w);
+  }
+  // 반환: { adts } 또는 { reason }
+  function extract(buf) {
+    let ts; try { ts = tracks(buf); } catch (_) { return { reason: 'PARSE' }; }
+    if (!ts.length) return { reason: ts.length === 0 ? 'NO_TRACK' : 'PARSE' };
+    for (const t of ts) if (t.codec === 'mp4a') { try { const a = toAdts(t); if (a) return { adts: a }; } catch (_) {} }
+    return { reason: ts.some((t) => t.codec === 'apac') ? 'SPATIAL' : 'CODEC:' + ts.map((t) => t.codec).join(',') };
+  }
+  return { extract };
+})();
+window.__mp4aac = Mp4Aac;
+
+// 1차: 브라우저가 파일 전체를 바로 읽기 → 실패하면 2차: AAC 음성 트랙만 꺼내서 읽기
+async function decode(buf, reread) {
+  try { return await decodeRaw(buf); }
+  catch (e) {
+    if (!reread) throw e;
+    const r = Mp4Aac.extract(await reread());               // decodeAudioData가 원본을 비우므로 파일을 다시 읽음
+    if (r.adts) { try { return await decodeRaw(r.adts); } catch (_) {} }
+    if (r.reason === 'SPATIAL') throw new Error('SPATIAL_AUDIO');
+    throw e;
+  }
+}
+function decodeRaw(buf) {
   const ctx = audioCtx();
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -132,6 +242,7 @@ function encodeWav(channels, sampleRate) {
 function friendlyError(err) {
   const m = String(err && (err.message || err.name) || err);
   if (m === 'NO_AUDIO') return '이 영상에는 소리가 없어요.';
+  if (m === 'SPATIAL_AUDIO') return '아이폰 ‘공간 음향’으로 녹음된 영상이라 브라우저가 소리를 읽지 못해요. 아이폰 설정 → 카메라 → 사운드 녹음에서 ‘공간 음향’ 대신 ‘스테레오’를 고른 뒤 다시 촬영해 주세요.';
   if (/decode|EncodingError|DECODE|unable/i.test(m)) return '이 형식은 브라우저가 읽지 못해요. 다른 영상으로 시도해 보세요.';
   if (/memory|allocation|RangeError/i.test(m)) return '파일이 너무 길어 메모리가 부족해요. 짧게 나눠서 시도해 보세요.';
   return m;
@@ -176,7 +287,7 @@ async function runJobs() {
       st.textContent = '영상 읽는 중…'; bar.style.width = '20%';
       const data = await j.file.arrayBuffer();
       st.textContent = '소리 분리 중…'; bar.style.width = '55%';
-      const audio = await decode(data);
+      const audio = await decode(data, () => j.file.arrayBuffer());
       let channels = [];
       for (let c = 0; c < Math.min(2, audio.numberOfChannels); c++) channels.push(audio.getChannelData(c).slice());
       if (j.mono) channels = [mixMono(channels)];
