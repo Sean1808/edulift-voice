@@ -253,6 +253,8 @@ h1 .en { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 4p
 .credit b { color: var(--text); font-weight: 700; letter-spacing: .3px; }
 .credit .copy { font-size: 11.5px; }
 .credit .links a { color: var(--muted); font-size: 12px; }
+.credit .contact { font-size: 12px; }
+.credit .contact a { color: var(--muted); }
 
 /* ---------- 내 음성 파일: 선택 모드 (합치기 · 여러 개 삭제) ---------- */
 .clip { grid-template-columns: 1fr; }
