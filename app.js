@@ -145,6 +145,8 @@ optMono.checked = pref('mono') !== '0';
 optMono.addEventListener('change', () => pref('mono', optMono.checked ? '1' : '0'));
 
 $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+// 휴대폰: 동영상·음성을 함께 받으면 안드로이드가 '어느 앱에서?' 창을 띄워 구글 포토·녹음 앱·내 파일에서 고를 수 있음
+if (!matchMedia('(hover: hover) and (pointer: fine)').matches) $('#fileAudio').accept = 'video/*,audio/*';
 $('#fileAudio').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
 
 const jobs = []; let jobBusy = false;
